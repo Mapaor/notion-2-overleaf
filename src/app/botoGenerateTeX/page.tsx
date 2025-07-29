@@ -7,6 +7,7 @@ import TexCode from '../components/TexCode';
 import { Preliminar } from '../lib/constants/preliminar';
 import { concatTex } from '../lib/utils/TexConcat';
 import ProgressBar from '../components/ProgressBar';
+import { postprocessTex } from '../lib/utils/postProcess';
 
 export default function SimpleTeXButton() {
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +45,8 @@ export default function SimpleTeXButton() {
         const texString = (outputRebut.texBlocks && outputRebut.texBlocks.length > 0)
           ? outputRebut.texBlocks.map((b: { tex: string }) => b.tex).join('\n')
           : 'No TeX blocks generated.';
-        setTeXOutput(texString);
+        const defTexString = postprocessTex(texString);
+        setTeXOutput(defTexString);
       }
     } catch (err) {
       setProgress(prev => ({ ...prev, loading: false }));

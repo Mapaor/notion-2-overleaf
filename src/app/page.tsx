@@ -9,7 +9,7 @@ import ProgressBar from './components/ProgressBar';
 import { Preliminar } from './lib/constants/preliminar';
 import { concatTex } from './lib/utils/TexConcat';
 import JSONCode from './components/JSONCode';
-import { useRef, useEffect } from 'react';
+import { postprocessTex } from './lib/utils/postProcess';
 
 
 export default function Home() {
@@ -70,8 +70,9 @@ export default function Home() {
           const texString = (outputRebut.texBlocks && outputRebut.texBlocks.length > 0)
             ? outputRebut.texBlocks.map((b: { tex: string }) => b.tex).join('\n')
             : 'No TeX blocks generated.';
-          setTeXOutput(texString);
           console.log("Codi TeX rebut:", texString);
+          const defTexString = postprocessTex(texString);
+          setTeXOutput(defTexString);
         }
       } catch (err: unknown) {
         setProgress(prev => ({ ...prev, loading: false }));
