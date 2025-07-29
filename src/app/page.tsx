@@ -1,103 +1,210 @@
-import Image from "next/image";
+'use client';
+import { useState } from 'react';
+import fetchData from './lib/utils/fetchData';
+import { processBlocks } from './lib/utils/processBlocks';
+import Head from 'next/head';
+import type { Block } from './lib/notion/types';
+import TexCode from './components/TexCode';
+import ProgressBar from './components/ProgressBar';
+import { Preliminar } from './lib/constants/preliminar';
+import { concatTex } from './lib/utils/TexConcat';
+import JSONCode from './components/JSONCode';
+import { useRef, useEffect } from 'react';
+
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const [pageId, setPageId] = useState('');
+  const [notionToken, setNotionToken] = useState('');
+  const [data, setData] = useState<unknown[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [msgOutput, setOutput] = useState<string | null>(null);
+  const [texOutput, setTeXOutput] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ current: number; total: number; loading: boolean }>({ current: 0, total: 0, loading: false });
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
+  const fetchDataHandler = async () => {
+    try {
+      setError(null);
+      setData(null);
+      const result = await fetchData(pageId, notionToken, setError);
+      setData(result);
+    } catch (err: unknown) {
+      let errorMsg = 'Error desconegut';
+      if (err instanceof Error) errorMsg = err.message;
+      console.error('Error inesperat:', errorMsg);
+      setError(errorMsg);
+    }
+  };
+
+  const generateTeX = async () => {
+    let outputRebut: { numBlocsProcessats: number; msgErrorOutput: string | null; texBlocks?: { id: string; tex: string }[] } = { numBlocsProcessats: 0, msgErrorOutput: null };
+    try {
+      setError(null);
+      setOutput(null);
+      setTeXOutput(null);
+      setProgress({ current: 0, total: 0, loading: true });
+      const jsonBlocs = await fetchData(pageId, notionToken, setError);
+      if (!jsonBlocs) {
+        setProgress({ current: 0, total: 0, loading: false });
+        return;
+      }
+      console.log('fetchData correcte');
+      try {
+        console.log("Abans de processar els blocs");
+        outputRebut = await processBlocks(
+          jsonBlocs as Block[],
+          notionToken,
+          pageId,
+          1,
+          null,
+          undefined,
+          (current, total) => setProgress({ current, total, loading: true })
+        );
+        setProgress(prev => ({ ...prev, loading: false }));
+        console.log("Blocs processats correctament");
+        console.log("outputRebut:", outputRebut);
+        if (outputRebut.msgErrorOutput !== null) {
+          setOutput(outputRebut.msgErrorOutput);
+          setTeXOutput(null);
+        } else {
+          setOutput(`Tot ha anat correctament. Blocs processats: ${outputRebut.numBlocsProcessats}`);
+          const texString = (outputRebut.texBlocks && outputRebut.texBlocks.length > 0)
+            ? outputRebut.texBlocks.map((b: { tex: string }) => b.tex).join('\n')
+            : 'No TeX blocks generated.';
+          setTeXOutput(texString);
+          console.log("Codi TeX rebut:", texString);
+        }
+      } catch (err: unknown) {
+        setProgress(prev => ({ ...prev, loading: false }));
+        let errorMsg = 'Error desconegut';
+        if (err instanceof Error) errorMsg = err.message;
+        console.error('Error al fer processBlocks:', errorMsg);
+        setError(errorMsg);
+        setTeXOutput(null);
+      }
+    } catch (err: unknown) {
+      setProgress(prev => ({ ...prev, loading: false }));
+      let errorMsg = 'Error desconegut';
+      if (err instanceof Error) errorMsg = err.message;
+      console.error('Error al fer fetchData:', errorMsg);
+      setError(errorMsg);
+      setTeXOutput(null);
+    }
+    console.log("Conversio a document LaTeX finalitzada!");
+  };
+
+  return (
+    <div className="max-w-xl mx-auto p-8 font-sans text-gray-800">
+      <Head>
+        <link
+          rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css"
+        />
+      </Head>
+      <h1 className="text-3xl font-bold text-center text-green-600 mb-2">Convertir pàgina de Notion a document d&apos;Overleaf</h1>
+      <h3 className="mt-6 text-lg text-gray-600 font-semibold">NOTION_TOKEN</h3>
+      <input
+        className="w-full p-3 mt-2 border border-gray-300 rounded-md text-base"
+        type="text"
+        placeholder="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"
+        value={notionToken}
+        onChange={(e) => setNotionToken(e.target.value)}
+      />
+      <h3 className="mt-6 text-lg text-gray-600 font-semibold">Page ID</h3>
+      <input
+        className="w-full p-3 mt-2 border border-gray-300 rounded-md text-base"
+        type="text"
+        placeholder="23d72e8225e180a48cf1ca83ce688d22"
+        value={pageId}
+        onChange={(e) => setPageId(e.target.value)}
+      />
+      <h3 className="mt-6 text-lg text-gray-600 font-semibold">Tria una opció</h3>
+      <button className="bg-green-600 mt-6 text-white py-3 px-5 rounded-lg font-medium shadow hover:bg-green-500 w-full transition" onClick={fetchDataHandler}>
+        Obtenir blocs
+      </button>
+      <button className="bg-green-600 mt-4 text-white py-3 px-5 rounded-lg font-medium shadow hover:bg-green-500 w-full transition" onClick={generateTeX}>
+        Generar codi TeX
+      </button>
+      <h3 className="mt-6 text-lg text-gray-600 font-semibold">Output</h3>
+      <div className="mt-2">
+      {error && (
+        <>
+          <p className="mt-10 font-bold text-gray-800">Error</p>
+          <pre className="text-red-600 mt-2 whitespace-pre-wrap">{JSON.stringify({ error }, null, 2)}</pre>
+        </>
+      )}
+
+      {progress.loading && (
+        <ProgressBar current={progress.current} total={progress.total} loading={progress.loading} />
+      )}
+
+      {msgOutput && (
+        <>
+          <p className="mt-10 font-bold text-gray-800">Missatge Output</p>
+          <pre className="mt-2 bg-gray-100 p-3 rounded text-sm font-mono whitespace-pre-wrap">{msgOutput}</pre>
+        </>
+      )}
+
+      {texOutput && (
+        <>
+          <p className="mt-10 font-bold text-gray-800">TeX generat</p>
+          <details className="mb-4">
+            <summary className="cursor-pointer font-semibold text-green-700">Preàmbul</summary>
+            <div className="mt-2">
+              <TexCode code={Preliminar} />
+            </div>
+          </details>
+          <TexCode code={texOutput} />
+          <details className="mt-4">
+            <summary className="cursor-pointer font-semibold text-green-700">Tot junt</summary>
+            <div className="mt-2">
+          <TexCode code={concatTex(Preliminar, texOutput)} />
+            </div>
+          </details>
+        </>
+      )}
+      {data && (
+        <details open className="mt-10 mb-4">
+          <summary className="font-bold text-gray-800 cursor-pointer">JSON Data</summary>
+          <div className="mt-2">
+            <JSONCode code={JSON.stringify(data, null, 2)} />
+          </div>
+        </details>
+      )}
+      </div>
+      <hr className="my-8 border-t border-gray-200" />
+      <h1 className="text-2xl font-bold text-center text-green-600 mt-10">Exemple</h1>
+      <h3 className="mt-6 text-lg text-gray-600 font-semibold">Pàgina de Notion d&apos;exemple</h3>
+      <a
+        href="https://silky-gastonia-a58.notion.site/Exportar-Notion-a-Overleaf-23d72e8225e180a48cf1ca83ce688d22?source=copy_link"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex items-center bg-blue-600 rounded-lg px-4 py-3 my-4 shadow text-white font-medium hover:bg-blue-400 transition"
+      >
+        Exportar Notion a Overleaf
+      </a>
+      <p className="text-gray-400">
+        Utilitza el NOTION_TOKEN i el Page ID que apareixen als placeholders, o entra a {' '}
         <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+          href="./botoGenerateTeX"
           target="_blank"
           rel="noopener noreferrer"
+          className="underline text-gray-400 hover:text-gray-600"
         >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
+          aquí
+        </a> per fer servir la pàgina d&apos;exemple
+        .
+      </p>
+      <div className="flex justify-center mt-12">
         <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+          href="https://github.com/Mapaor/GPT2Notion"
           target="_blank"
           rel="noopener noreferrer"
+          title="Veure el repositori de GitHub"
+          className="text-gray-700 text-4xl hover:text-green-600 transition"
         >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
+          <i className="fab fa-github"></i>
         </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+      </div>
     </div>
   );
 }
