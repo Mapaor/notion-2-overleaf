@@ -1,6 +1,69 @@
-import { Block, RichText, ImageBlock, EquationBlock } from '../notion/types';
+import { Block, RichText, ImageBlock, EquationBlock, Table, TableRow, Cell } from '../notion/types';
+import fetchData from './fetchData';
 
-// Funció per processar rich_text i convertir-lo a LaTeX mantenint l'estil
+// Process a Notion table block and its children (table rows)
+async function processTable(
+    block: Table,
+    notionToken: string,
+    pageId: string,
+    setError?: unknown
+): Promise<string> {
+    // Fetch table rows (children)
+    console.log("Processing table block:", block.id);
+    let rows: TableRow[] = [];
+
+    try {
+        const children = await fetchData(block.id, notionToken, setError);
+        if (children && Array.isArray(children)) {
+            rows = (children as Block[]).filter((b) => b.type === 'table_row') as TableRow[];
+        }
+    } catch {
+        return '% Error fetching table rows';
+    }
+
+    if (!rows.length) return '';
+
+    const numCols = block.table.table_width;
+    const colSpec = Array(numCols).fill('c').join('|');
+
+    // Build LaTeX rows
+    const latexRows: string[] = [];
+
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const cells = row.table_row.cells;
+        // Each cell is an array of RichText (Cell[])
+        const cellContents = cells.map(cellArr => processChunks(cellArr));
+        latexRows.push(cellContents.join(' & ') + ' \\\\ \\hline');
+    }
+
+    // Compose the table
+    const latexTable = [
+        '\n\\begin{table}[H]',
+        '\\centering',
+        `\\begin{tabular}{|${colSpec}|}`,
+        '\\hline',
+        ...latexRows,
+        '\\end{tabular}',
+        '\\caption{}',
+        '\\end{table}'
+    ].join('\n');
+
+    return latexTable;
+}
+
+const processables = [
+    'paragraph',
+    'bulleted_list_item',
+    'numbered_list_item',
+    'heading_1',
+    'heading_2',
+    'heading_3',
+    'equation',
+    'image',
+    'table',
+];
+
 // Helper to nest LaTeX commands for multiple styles
 function nestStyles(text: string, annotations: RichText['annotations']): string {
     let result = text;
@@ -9,7 +72,6 @@ function nestStyles(text: string, annotations: RichText['annotations']): string 
     if (annotations.underline) result = `\\underline{${result}}`;
     if (annotations.italic) result = `\\textit{${result}}`;
     if (annotations.bold) result = `\\textbf{${result}}`;
-    // Color not handled for now
     return result;
 }
 
@@ -24,14 +86,107 @@ function processChunks(rich_text: RichText[]): string {
             return text;
         } else if (chunk.type === 'equation') {
             return `$${chunk.equation?.expression || ''}$`;
-        } else {
-            return 'ERROR DE LÒGICA';
         }
+        return 'ERROR DE LÒGICA';
     }).join('');
 }
-import fetchData from './fetchData';
 
+async function processListItemChildren(
+    block: Block,
+    notionToken: string,
+    pageId: string,
+    level: number,
+    setError?: unknown
+): Promise<{ childrenTeX: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
+    let childrenTeX = '';
+    let numBlocsProcessats = 0;
+    let msgErrorOutput: string | null = null;
 
+    if (block.has_children) {
+        try {
+            const children = await fetchData(block.id, notionToken, setError);
+            if (children && children.length > 0) {
+                const childResult = await processBlocks(
+                    children as Block[],
+                    notionToken,
+                    pageId,
+                    level + 1,
+                    block.id,
+                    setError
+                );
+                childrenTeX = childResult.texBlocks.map(b => '\n' + b.tex).join('');
+                numBlocsProcessats = childResult.numBlocsProcessats;
+                msgErrorOutput = childResult.msgErrorOutput;
+            }
+        } catch {
+            msgErrorOutput = "Error inesperat obtenint o processant els children recursivament.";
+        }
+    }
+
+    return { childrenTeX, numBlocsProcessats, msgErrorOutput };
+}
+
+function processParagraph(block: Block): string {
+    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    return `${content}\\par`;
+}
+
+function processHeading(block: Block): string {
+    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    switch (block.type) {
+        case 'heading_1': return `\\section*{${content}}`;
+        case 'heading_2': return `\\subsection*{${content}}`;
+        case 'heading_3': return `\\subsubsection*{${content}}`;
+        default: return '';
+    }
+}
+
+async function processListItem(
+    block: Block,
+    notionToken: string,
+    pageId: string,
+    level: number,
+    setError?: unknown
+): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
+    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    const { childrenTeX, numBlocsProcessats, msgErrorOutput } = await processListItemChildren(
+        block,
+        notionToken,
+        pageId,
+        level,
+        setError
+    );
+
+    const listEnv = block.type === 'bulleted_list_item' ? 'itemize' : 'enumerate';
+    const tex = `\\begin{${listEnv}}\n\\item ${content}${childrenTeX}\n\\end{${listEnv}}`;
+
+    return { tex, numBlocsProcessats: numBlocsProcessats + 1, msgErrorOutput };
+}
+
+function processEquation(block: Block): string {
+    let expr = '';
+    if (typeof block.equation === 'object' && block.equation && 'expression' in block.equation) {
+        expr = (block.equation as { expression?: string }).expression || '';
+    }
+    return `\\begin{equation*}${expr}\\end{equation*}`;
+}
+
+function processImage(block: Block): string {
+    const imageBlock = block as ImageBlock;
+    let imageUrl = '';
+    let caption = '';
+
+    if (imageBlock.image.type === 'file' && imageBlock.image.file) {
+        const url = imageBlock.image.file.url;
+        const cleanUrl = url.split(/[?#]/)[0];
+        imageUrl = cleanUrl.substring(cleanUrl.lastIndexOf('/') + 1);
+    } else if (imageBlock.image.type === 'external' && imageBlock.image.external) {
+        imageUrl = imageBlock.image.external.url;
+    }
+
+    caption = processChunks(imageBlock.image.caption || []);
+    return `\\begin{figure}[H]\n    \\centering\n    \\includegraphics[scale = 0.4]{${imageUrl}}\n    \\caption{${caption}}\n\\end{figure}`;
+}
 
 export async function processBlocks(
     blocks: Block[],
@@ -42,18 +197,7 @@ export async function processBlocks(
     setError?: unknown,
     onProgress?: (current: number, total: number) => void
 ): Promise<{ numBlocsProcessats: number; msgErrorOutput: string | null; texBlocks: { id: string; tex: string }[] }> {
-    const processables = [
-        'paragraph',
-        'bulleted_list_item',
-        'numbered_list_item',
-        'heading_1',
-        'heading_2',
-        'heading_3',
-        'equation',
-        'image'
-    ];
 
-    // Limitar la recursió a 3 nivells
     if (level > 3) {
         console.log("Nivell màxim d'anidament (3) assolit. No es processaran més nivells.");
         return { numBlocsProcessats: 0, msgErrorOutput: null, texBlocks: [] };
@@ -63,126 +207,76 @@ export async function processBlocks(
     let msgErrorOutput: string | null = null;
     const texBlocks: { id: string; tex: string }[] = [];
 
-    let i = 0;
     const totalBlocks = blocks.length;
-    while (i < blocks.length) {
+    for (let i = 0; i < blocks.length; i++) {
         const block = blocks[i];
         if (!block || !block.id || !block.type || block.archived || block.in_trash || !processables.includes(block.type)) {
-            i++;
             continue;
         }
+
         try {
+            console.log("Block type:", block.type, "ID:", block.id);
             if (onProgress) onProgress(i + 1, totalBlocks);
             await new Promise((resolve) => setTimeout(resolve, 334));
-            let tex = '';
 
-            // Paragraphs
-            if (block.type === 'paragraph') {
-                const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-                tex = `${content}\\par`;
-            }
-            // Headings
-            else if (block.type === 'heading_1') {
-                const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-                tex = `\\section*{${content}}`;
-            } else if (block.type === 'heading_2') {
-                const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-                tex = `\\subsection*{${content}}`;
-            } else if (block.type === 'heading_3') {
-                const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-                tex = `\\subsubsection*{${content}}`;
-            }
-            // Bulleted list item
-            else if (block.type === 'bulleted_list_item') {
-                const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-                let childrenTeX = '';
-                if (block.has_children) {
-                    try {
-                        const children = await fetchData(block.id, notionToken, setError);
-                        if (children && children.length > 0) {
-                            const childResult = await processBlocks(children as Block[], notionToken, pageId, level + 1, block.id, setError);
-                            // Each child block on its own line
-                            childrenTeX = childResult.texBlocks.map(b => '\n' + b.tex).join('');
-                            numBlocsProcessats += childResult.numBlocsProcessats;
-                            if (childResult.msgErrorOutput) {
-                                msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + childResult.msgErrorOutput;
-                            }
-                        }
-                    } catch {
-                        msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + "Error inesperat obtenint o processant els children recursivament.";
-                    }
-                }
-                tex = `\\begin{itemize}\n\\item ${content}${childrenTeX}\n\\end{itemize}`;
-                texBlocks.push({ id: block.id, tex });
-                numBlocsProcessats++;
-                // Do NOT add children texBlocks to the top-level array (already included in this tex)
-                tex = '';
-            }
-            // Numbered list item
-            else if (block.type === 'numbered_list_item') {
-                const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-                let childrenTeX = '';
-                if (block.has_children) {
-                    try {
-                        const children = await fetchData(block.id, notionToken, setError);
-                        if (children && children.length > 0) {
-                            const childResult = await processBlocks(children as Block[], notionToken, pageId, level + 1, block.id, setError);
-                            // Each child block on its own line
-                            childrenTeX = childResult.texBlocks.map(b => '\n' + b.tex).join('');
-                            numBlocsProcessats += childResult.numBlocsProcessats;
-                            if (childResult.msgErrorOutput) {
-                                msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + childResult.msgErrorOutput;
-                            }
-                        }
-                    } catch {
-                        msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + "Error inesperat obtenint o processant els children recursivament.";
-                    }
-                }
-                tex = `\\begin{enumerate}\n\\item ${content}${childrenTeX}\n\\end{enumerate}`;
-                texBlocks.push({ id: block.id, tex });
-                numBlocsProcessats++;
-                // Do NOT add children texBlocks to the top-level array (already included in this tex)
-                tex = '';
-            }
-            // Equation
-            else if (block.type === 'equation') {
-                // Notion API: block.equation?.expression (block-level), or block.equation (inline)
-                let expr = '';
-                if (typeof block.equation === 'object' && block.equation && 'expression' in block.equation) {
-                    expr = (block.equation as { expression?: string }).expression || '';
-                }
-                tex = `\\begin{equation*}${expr}\\end{equation*}`;
-            }
-            // Image
-            else if (block.type === 'image' && 'image' in block) {
-                const imageBlock = block as ImageBlock;
-                let imageUrl = '';
-                let caption: string = '';
-                if (imageBlock.image.type === 'file' && imageBlock.image.file) {
-                    // Use only the filename for uploaded images, stripping query params
-                    const url = imageBlock.image.file.url;
-                    // Remove query string and fragment
-                    const cleanUrl = url.split(/[?#]/)[0];
-                    imageUrl = cleanUrl.substring(cleanUrl.lastIndexOf('/') + 1);
-                } else if (imageBlock.image.type === 'external' && imageBlock.image.external) {
-                    // Use the full URL for external images
-                    imageUrl = imageBlock.image.external.url;
-                }
-                caption = processChunks(imageBlock.image.caption || []);
-                tex = `\\begin{figure}[H]\n    \\centering\n    \\includegraphics[scale = 0.4]{${imageUrl}}\n    \\caption{${caption}}\n\\end{figure}`;
+            let tex = '';
+            let isListItem = false;
+            let listItemResult: { tex: string; numBlocsProcessats: number; msgErrorOutput: string | null } | null = null;
+
+            switch (block.type) {
+                case 'paragraph':
+                    tex = processParagraph(block);
+                    break;
+                case 'heading_1':
+                case 'heading_2':
+                case 'heading_3':
+                    tex = processHeading(block);
+                    break;
+                case 'bulleted_list_item':
+                case 'numbered_list_item':
+                    isListItem = true;
+                    listItemResult = await processListItem(block, notionToken, pageId, level, setError);
+                    tex = listItemResult.tex;
+                    break;
+                case 'equation':
+                    tex = processEquation(block);
+                    break;
+                case 'image':
+                    tex = processImage(block);
+                    break;
+                case 'table':
+                    tex = await processTable(block as Table, notionToken, pageId, setError);
+                    break;
             }
 
             if (tex) {
-                texBlocks.push({ id: block.id, tex });
-                numBlocsProcessats++;
+                if (isListItem && listItemResult) {
+                    // For list items, push immediately and update counters
+                    texBlocks.push({ id: block.id, tex });
+                    numBlocsProcessats += listItemResult.numBlocsProcessats;
+                    if (listItemResult.msgErrorOutput) {
+                        msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + listItemResult.msgErrorOutput;
+                    }
+                } else {
+                    // For non-list items, push and increment counter
+                    texBlocks.push({ id: block.id, tex });
+                    numBlocsProcessats++;
+                }
             }
 
-            // Si té fills, processa'ls recursivament (handled above for list items)
-            if (block.has_children && block.type !== 'bulleted_list_item' && block.type !== 'numbered_list_item') {
+            // Process children for non-list items
+            if (block.has_children && !isListItem) {
                 try {
                     const children = await fetchData(block.id, notionToken, setError);
                     if (children && children.length > 0) {
-                        const childResult = await processBlocks(children as Block[], notionToken, pageId, level + 1, block.id, setError);
+                        const childResult = await processBlocks(
+                            children as Block[],
+                            notionToken,
+                            pageId,
+                            level + 1,
+                            block.id,
+                            setError
+                        );
                         numBlocsProcessats += childResult.numBlocsProcessats;
                         texBlocks.push(...childResult.texBlocks);
                         if (childResult.msgErrorOutput) {
@@ -196,13 +290,11 @@ export async function processBlocks(
         } catch {
             msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + "Error inesperat processant un bloc.";
         }
-        i++;
     }
 
     console.log(`Tots els blocs de nivell ${level} iterats. Num de blocs processats: ${numBlocsProcessats}`);
-    const outputFinal = { numBlocsProcessats, msgErrorOutput, texBlocks };
-    console.log(`Output final del nivell ${level}:`, outputFinal);
+    console.log(`Output final del nivell ${level}:`, { numBlocsProcessats, msgErrorOutput, texBlocks });
     console.log(`Codi TeX generat:`, texBlocks.map(b => b.tex).join('\n'));
-    return { numBlocsProcessats, msgErrorOutput, texBlocks };
 
+    return { numBlocsProcessats, msgErrorOutput, texBlocks };
 }

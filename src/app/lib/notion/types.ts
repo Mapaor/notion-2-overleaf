@@ -54,3 +54,24 @@ export type Block = {
     has_children?: boolean;
     [key: string]: unknown;
 };
+
+// Table block type
+export type Table = Block & {
+    type: 'table';
+    table: {
+        table_width: number;
+        has_column_header: boolean;
+        has_row_header: boolean;
+    };
+};
+
+// Table row block type
+export type TableRow = Block & {
+    type: 'table_row';
+    table_row: {
+        cells: Cell[][];
+    };
+};
+
+// Cell type: array of RichText (each cell is an array of RichText objects)
+export type Cell = RichText;

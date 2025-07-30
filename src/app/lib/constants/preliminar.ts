@@ -28,6 +28,10 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 \\usepackage{changepage}
 \\usepackage{caption}
 \\usepackage{subcaption}
+% PER CALLOUTS I PER REPLICAR ESTILS DE NOTION
+\\usepackage[dvipsnames]{xcolor}
+\\usepackage[most,breakable]{tcolorbox}
+\\usepackage[normalem]{ulem}
 % SEPARACIÓ ABANS I DESPRÉS DE LES EQUACIONS
 \\newlength{\\myeqskip}
 \\setlength{\\myeqskip}{12pt}
