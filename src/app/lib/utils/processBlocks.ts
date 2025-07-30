@@ -95,12 +95,54 @@ export async function processBlocks(
             // Bulleted list item
             else if (block.type === 'bulleted_list_item') {
                 const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-                tex = `\\begin{itemize}\\item ${content}\\end{itemize}`;
+                let childrenTeX = '';
+                if (block.has_children) {
+                    try {
+                        const children = await fetchData(block.id, notionToken, setError);
+                        if (children && children.length > 0) {
+                            const childResult = await processBlocks(children as Block[], notionToken, pageId, level + 1, block.id, setError);
+                            // Each child block on its own line
+                            childrenTeX = childResult.texBlocks.map(b => '\n' + b.tex).join('');
+                            numBlocsProcessats += childResult.numBlocsProcessats;
+                            if (childResult.msgErrorOutput) {
+                                msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + childResult.msgErrorOutput;
+                            }
+                        }
+                    } catch {
+                        msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + "Error inesperat obtenint o processant els children recursivament.";
+                    }
+                }
+                tex = `\\begin{itemize}\n\\item ${content}${childrenTeX}\n\\end{itemize}`;
+                texBlocks.push({ id: block.id, tex });
+                numBlocsProcessats++;
+                // Do NOT add children texBlocks to the top-level array (already included in this tex)
+                tex = '';
             }
             // Numbered list item
             else if (block.type === 'numbered_list_item') {
                 const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-                tex = `\\begin{enumerate}\\item ${content}\\end{enumerate}`;
+                let childrenTeX = '';
+                if (block.has_children) {
+                    try {
+                        const children = await fetchData(block.id, notionToken, setError);
+                        if (children && children.length > 0) {
+                            const childResult = await processBlocks(children as Block[], notionToken, pageId, level + 1, block.id, setError);
+                            // Each child block on its own line
+                            childrenTeX = childResult.texBlocks.map(b => '\n' + b.tex).join('');
+                            numBlocsProcessats += childResult.numBlocsProcessats;
+                            if (childResult.msgErrorOutput) {
+                                msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + childResult.msgErrorOutput;
+                            }
+                        }
+                    } catch {
+                        msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + "Error inesperat obtenint o processant els children recursivament.";
+                    }
+                }
+                tex = `\\begin{enumerate}\n\\item ${content}${childrenTeX}\n\\end{enumerate}`;
+                texBlocks.push({ id: block.id, tex });
+                numBlocsProcessats++;
+                // Do NOT add children texBlocks to the top-level array (already included in this tex)
+                tex = '';
             }
             // Equation
             else if (block.type === 'equation') {
@@ -135,8 +177,8 @@ export async function processBlocks(
                 numBlocsProcessats++;
             }
 
-            // Si té fills, processa'ls recursivament
-            if (block.has_children) {
+            // Si té fills, processa'ls recursivament (handled above for list items)
+            if (block.has_children && block.type !== 'bulleted_list_item' && block.type !== 'numbered_list_item') {
                 try {
                     const children = await fetchData(block.id, notionToken, setError);
                     if (children && children.length > 0) {
@@ -147,11 +189,11 @@ export async function processBlocks(
                             msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + childResult.msgErrorOutput;
                         }
                     }
-                } catch (error) {
+                } catch {
                     msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + "Error inesperat obtenint o processant els children recursivament.";
                 }
             }
-        } catch (error) {
+        } catch {
             msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + "Error inesperat processant un bloc.";
         }
         i++;
