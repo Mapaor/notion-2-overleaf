@@ -1,7 +1,6 @@
 import { Block, RichText, ImageBlock, EquationBlock, Table, TableRow, Cell } from '../notion/types';
 import fetchData from './fetchData';
 
-// Helpers
 
 function nestStyles(text: string, annotations: RichText['annotations']): string {
     let result = text;
@@ -29,7 +28,11 @@ function processChunks(rich_text: RichText[]): string {
     }).join('');
 }
 
-// Allowed blocks
+function escapeLatex(str: string): string {
+    // Escape _ and other common LaTeX special chars
+    return str.replace(/([_&#%$~^{}\\])/g, r => `\\${r}`);
+}
+
 
 const processables = [
     'paragraph',
@@ -43,9 +46,32 @@ const processables = [
     'table',
     'toggle',
     'quote',
+    'file',
+    'child_page',
 ];
 
-// Handlers for each block type
+function processSubpage(block: Block): string {
+    // block.child_page.title, block.id
+    const subpageBlock = block as Block & { child_page: { title?: string } };
+    let name = subpageBlock.child_page?.title || 'Subpàgina';
+    name = escapeLatex(name);
+    const childPageId = (block.id || '').replace(/-/g, '');
+    return `\\href{https://notion.so/${childPageId}}{\\faFileTextO \\quad ${name}} \\par`;
+}
+
+// processSubpage here
+
+function processFile(block: Block, pageId: string): string {
+    // block.file.name, block.id, pageId
+    const fileBlock = block as Block & { file: { name?: string } };
+    let name = fileBlock.file?.name || 'file';
+    const isPdf = name.trim().toLowerCase().endsWith('.pdf');
+    name = escapeLatex(name);
+    const blockId = (block.id || '').replace(/-/g, '');
+    // pageId is already without dashes
+    const icon = isPdf ? '\\faFilePdfO' : '\\faFile';
+    return `\\href{https://notion.so/${pageId}#${blockId}}{${icon} \\quad ${name}} \\par`;
+}
 
 function processQuote(block: Block): string {
     const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
@@ -242,7 +268,6 @@ export async function processBlocks(
     setError?: unknown,
     onProgress?: (current: number, total: number) => void
 ): Promise<{ numBlocsProcessats: number; msgErrorOutput: string | null; texBlocks: { id: string; tex: string }[] }> {
-
     if (level > 3) {
         console.log("Nivell màxim d'anidament (3) assolit. No es processaran més nivells.");
         return { numBlocsProcessats: 0, msgErrorOutput: null, texBlocks: [] };
@@ -297,6 +322,12 @@ export async function processBlocks(
                     break;
                 case 'quote':
                     tex = processQuote(block);
+                    break;
+                case 'file':
+                    tex = processFile(block, pageId);
+                    break;
+                case 'child_page':
+                    tex = processSubpage(block);
                     break;
             }
 
