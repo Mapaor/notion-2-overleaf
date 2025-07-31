@@ -78,10 +78,8 @@ function processCode(block: Block): string {
     const content = (codeBlock.code?.rich_text || [])
         .map(rt => rt.plain_text || '')
         .join('');
-    // Join all caption plain_texts for caption
-    const caption = (codeBlock.code?.caption || [])
-        .map(rt => rt.plain_text || '')
-        .join('');
+    // Use processChunks for caption to support links and styles
+    const caption = processChunks(codeBlock.code?.caption || []);
     return `\\begin{code}{${language}}\n${content}\n\\end{code}\n` + (caption ? `\\codeCaption{${caption}}` : '');
 }
 
