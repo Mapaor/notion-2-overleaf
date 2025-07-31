@@ -1,24 +1,67 @@
-// Tipus RichText segons l'estructura real de la Notion API
-export type RichText = {
-    type: 'text' | 'equation';
-    text?: {
-        content: string;
-        link: null | { url: string };
+
+// Tipus Mention segons l'estructura real de la Notion API
+export type Mention = {
+    type: 'page';
+    page: {
+        id: string;
     };
-    equation?: {
-        expression: string;
-    };
-    annotations: {
-        bold: boolean;
-        italic: boolean;
-        underline: boolean;
-        strikethrough?: boolean;
-        code?: boolean;
-        color?: string;
-    };
-    plain_text: string;
-    href: string | null;
+    // Altres tipus de mention no es gestionen ara
 };
+
+// Tipus Chunk segons l'estructura real de la Notion API
+export type Chunk =
+    | {
+        type: 'text';
+        text: {
+            content: string;
+            link: null | { url: string };
+        };
+        annotations: {
+            bold: boolean;
+            italic: boolean;
+            underline: boolean;
+            strikethrough?: boolean;
+            code?: boolean;
+            color?: string;
+        };
+        plain_text: string;
+        href: string | null;
+    }
+    | {
+        type: 'equation';
+        equation: {
+            expression: string;
+        };
+        annotations: {
+            bold: boolean;
+            italic: boolean;
+            underline: boolean;
+            strikethrough?: boolean;
+            code?: boolean;
+            color?: string;
+        };
+        plain_text: string;
+        href: string | null;
+    }
+    | {
+        type: 'mention';
+        mention: Mention;
+        annotations: {
+            bold: boolean;
+            italic: boolean;
+            underline: boolean;
+            strikethrough?: boolean;
+            code?: boolean;
+            color?: string;
+        };
+        plain_text: string;
+        href: string | null;
+    };
+
+// Tipus RichText segons l'estructura real de la Notion API
+export type RichText = Chunk;
+
+// Chunk
 
 export type NotionFile = {
     url: string;

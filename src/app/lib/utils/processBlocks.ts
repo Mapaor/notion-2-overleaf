@@ -1,4 +1,4 @@
-import { Block, RichText, ImageBlock, EquationBlock, Table, TableRow, Cell } from '../notion/types';
+import { Block, RichText, ImageBlock, EquationBlock, Table, TableRow, Cell, Chunk, Mention } from '../notion/types';
 import fetchData from './fetchData';
 
 
@@ -12,7 +12,12 @@ function nestStyles(text: string, annotations: RichText['annotations']): string 
     return result;
 }
 
-function processChunks(rich_text: RichText[]): string {
+function escapeLatex(str: string): string {
+    // Escape _ and other common LaTeX special chars
+    return str.replace(/([_&#%$~^{}\\])/g, r => `\\${r}`);
+}
+
+function processChunks(rich_text: Chunk[]): string {
     if (!Array.isArray(rich_text)) return '';
     return rich_text.map(chunk => {
         if (chunk.type === 'text') {
@@ -23,16 +28,14 @@ function processChunks(rich_text: RichText[]): string {
             return text;
         } else if (chunk.type === 'equation') {
             return `$${chunk.equation?.expression || ''}$`;
+        } else if (chunk.type === 'mention' && chunk.mention?.type === 'page') {
+            const pageId = chunk.mention.page.id.replace(/-/g, '');
+            const name = escapeLatex(chunk.plain_text || 'Untitled');
+            return `~\\href{https://notion.so/${pageId}}{\\faFileTextO \\, ${name}}`;
         }
         return 'ERROR DE LÒGICA';
     }).join('');
 }
-
-function escapeLatex(str: string): string {
-    // Escape _ and other common LaTeX special chars
-    return str.replace(/([_&#%$~^{}\\])/g, r => `\\${r}`);
-}
-
 
 const processables = [
     'paragraph',
@@ -49,34 +52,6 @@ const processables = [
     'file',
     'child_page',
 ];
-
-function processSubpage(block: Block): string {
-    // block.child_page.title, block.id
-    const subpageBlock = block as Block & { child_page: { title?: string } };
-    let name = subpageBlock.child_page?.title || 'Subpàgina';
-    name = escapeLatex(name);
-    const childPageId = (block.id || '').replace(/-/g, '');
-    return `\\href{https://notion.so/${childPageId}}{\\faFileTextO \\quad ${name}} \\par`;
-}
-
-// processSubpage here
-
-function processFile(block: Block, pageId: string): string {
-    // block.file.name, block.id, pageId
-    const fileBlock = block as Block & { file: { name?: string } };
-    let name = fileBlock.file?.name || 'file';
-    const isPdf = name.trim().toLowerCase().endsWith('.pdf');
-    name = escapeLatex(name);
-    const blockId = (block.id || '').replace(/-/g, '');
-    // pageId is already without dashes
-    const icon = isPdf ? '\\faFilePdfO' : '\\faFile';
-    return `\\href{https://notion.so/${pageId}#${blockId}}{${icon} \\quad ${name}} \\par`;
-}
-
-function processQuote(block: Block): string {
-    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-    return `\\begin{fancyquote}\n${content}\n\\end{fancyquote}`;
-}
 
 function processParagraph(block: Block): string {
     const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
@@ -255,6 +230,32 @@ async function processTable(
     ].join('\n');
 
     return latexTable;
+}
+
+function processSubpage(block: Block): string {
+    // block.child_page.title, block.id
+    const subpageBlock = block as Block & { child_page: { title?: string } };
+    let name = subpageBlock.child_page?.title || 'Subpàgina';
+    name = escapeLatex(name);
+    const childPageId = (block.id || '').replace(/-/g, '');
+    return `\\href{https://notion.so/${childPageId}}{\\faFileTextO \\quad ${name}} \\par`;
+}
+
+function processFile(block: Block, pageId: string): string {
+    // block.file.name, block.id, pageId
+    const fileBlock = block as Block & { file: { name?: string } };
+    let name = fileBlock.file?.name || 'file';
+    const isPdf = name.trim().toLowerCase().endsWith('.pdf');
+    name = escapeLatex(name);
+    const blockId = (block.id || '').replace(/-/g, '');
+    // pageId is already without dashes
+    const icon = isPdf ? '\\faFilePdfO' : '\\faFile';
+    return `\\href{https://notion.so/${pageId}#${blockId}}{${icon} \\quad ${name}} \\par`;
+}
+
+function processQuote(block: Block): string {
+    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    return `\\begin{fancyquote}\n${content}\n\\end{fancyquote}`;
 }
 
 // Main function
