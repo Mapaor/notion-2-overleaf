@@ -4,6 +4,7 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 
 % BÀSICS
 \\usepackage[utf8]{inputenc}
+\\usepackage[T1]{fontenc}
 \\usepackage[catalan]{babel}
 \\usepackage{amsmath,amssymb}
 \\usepackage{hyperref}
@@ -28,10 +29,15 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 \\usepackage{changepage}
 \\usepackage{caption}
 \\usepackage{subcaption}
-% PER CALLOUTS I PER REPLICAR ESTILS DE NOTION
+% PER CALLOUTS, CITES I REPLICAR ESTILS DE NOTION
 \\usepackage[dvipsnames]{xcolor}
 \\usepackage[most,breakable]{tcolorbox}
 \\usepackage[normalem]{ulem}
+\\usepackage[autostyle,babel]{csquotes}
+\\usepackage[framemethod=TikZ]{mdframed}
+\\usepackage{mathabx}
+\\newcommand{\\triangleavall}{\\scalebox{1.5}{$\\blacktriangledown$\\;}}
+\\newcommand{\\Triangleavall}{\\scalebox{2}{$\\blacktriangledown$\\;}}
 % SEPARACIÓ ABANS I DESPRÉS DE LES EQUACIONS
 \\newlength{\\myeqskip}
 \\setlength{\\myeqskip}{12pt}
@@ -48,6 +54,22 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
     urlcolor=blue, 
     citecolor=blue
 }
+% CITES ESTILITZADES
+\\newmdenv[
+  leftline=true,
+  topline=false,
+  bottomline=false,
+  rightline=false,
+  linecolor=gray,
+  linewidth=3pt,
+  backgroundcolor=gray!5,
+  skipabove=\\baselineskip,
+  skipbelow=\\baselineskip,
+  innerleftmargin=10pt,
+  innerrightmargin=10pt,
+  innertopmargin=10pt,
+  innerbottommargin=10pt,
+]{fancyquote}
 % EXTRA: MARCA D'AIGUA (OPCIONAL)
 \\usepackage{transparent}
 \\usepackage{eso-pic}

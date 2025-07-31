@@ -1,6 +1,36 @@
 import { Block, RichText, ImageBlock, EquationBlock, Table, TableRow, Cell } from '../notion/types';
 import fetchData from './fetchData';
 
+// Helpers
+
+function nestStyles(text: string, annotations: RichText['annotations']): string {
+    let result = text;
+    if (annotations.code) result = `\\texttt{${result}}`;
+    if (annotations.strikethrough) result = `\\sout{${result}}`;
+    if (annotations.underline) result = `\\underline{${result}}`;
+    if (annotations.italic) result = `\\textit{${result}}`;
+    if (annotations.bold) result = `\\textbf{${result}}`;
+    return result;
+}
+
+function processChunks(rich_text: RichText[]): string {
+    if (!Array.isArray(rich_text)) return '';
+    return rich_text.map(chunk => {
+        if (chunk.type === 'text') {
+            let text = chunk.text?.content || '';
+            if (chunk.annotations) {
+                text = nestStyles(text, chunk.annotations);
+            }
+            return text;
+        } else if (chunk.type === 'equation') {
+            return `$${chunk.equation?.expression || ''}$`;
+        }
+        return 'ERROR DE LÒGICA';
+    }).join('');
+}
+
+// Allowed blocks
+
 const processables = [
     'paragraph',
     'bulleted_list_item',
@@ -12,8 +42,41 @@ const processables = [
     'image',
     'table',
     'toggle',
+    'quote',
 ];
-// Process a toggle block: prepend '▼' to content, then append children TeX
+
+// Handlers for each block type
+
+function processQuote(block: Block): string {
+    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    return `\\begin{fancyquote}\n${content}\n\\end{fancyquote}`;
+}
+
+function processParagraph(block: Block): string {
+    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    return `${content}\\par`;
+}
+
+function processHeading(block: Block): string {
+    const blockData = block[block.type] as { rich_text?: RichText[]; is_toggleable?: boolean };
+    const content = processChunks(blockData?.rich_text || []);
+    const prefix = blockData?.is_toggleable ? '\\Triangleavall ' : '';
+    switch (block.type) {
+        case 'heading_1': return `\\section*{${prefix}${content}}`;
+        case 'heading_2': return `\\subsection*{${prefix}${content}}`;
+        case 'heading_3': return `\\subsubsection*{${prefix}${content}}`;
+        default: return '';
+    }
+}
+
+function processEquation(block: Block): string {
+    let expr = '';
+    if (typeof block.equation === 'object' && block.equation && 'expression' in block.equation) {
+        expr = (block.equation as { expression?: string }).expression || '';
+    }
+    return `\\begin{equation*}\n${expr}\n\\end{equation*}`;
+}
+
 async function processToggle(
     block: Block,
     notionToken: string,
@@ -41,59 +104,7 @@ async function processToggle(
             // Ignore children errors for now
         }
     }
-    return `▼ ${content}\\par${childrenTeX}`;
-}
-
-// Helper to nest LaTeX commands for multiple styles
-function nestStyles(text: string, annotations: RichText['annotations']): string {
-    let result = text;
-    if (annotations.code) result = `\\texttt{${result}}`;
-    if (annotations.strikethrough) result = `\\sout{${result}}`;
-    if (annotations.underline) result = `\\underline{${result}}`;
-    if (annotations.italic) result = `\\textit{${result}}`;
-    if (annotations.bold) result = `\\textbf{${result}}`;
-    return result;
-}
-
-function processChunks(rich_text: RichText[]): string {
-    if (!Array.isArray(rich_text)) return '';
-    return rich_text.map(chunk => {
-        if (chunk.type === 'text') {
-            let text = chunk.text?.content || '';
-            if (chunk.annotations) {
-                text = nestStyles(text, chunk.annotations);
-            }
-            return text;
-        } else if (chunk.type === 'equation') {
-            return `$${chunk.equation?.expression || ''}$`;
-        }
-        return 'ERROR DE LÒGICA';
-    }).join('');
-}
-
-function processParagraph(block: Block): string {
-    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-    return `${content}\\par`;
-}
-
-function processHeading(block: Block): string {
-    const blockData = block[block.type] as { rich_text?: RichText[]; is_toggleable?: boolean };
-    const content = processChunks(blockData?.rich_text || []);
-    const prefix = blockData?.is_toggleable ? '▼ ' : '';
-    switch (block.type) {
-        case 'heading_1': return `\\section*{${prefix}${content}}`;
-        case 'heading_2': return `\\subsection*{${prefix}${content}}`;
-        case 'heading_3': return `\\subsubsection*{${prefix}${content}}`;
-        default: return '';
-    }
-}
-
-function processEquation(block: Block): string {
-    let expr = '';
-    if (typeof block.equation === 'object' && block.equation && 'expression' in block.equation) {
-        expr = (block.equation as { expression?: string }).expression || '';
-    }
-    return `\\begin{equation*}${expr}\\end{equation*}`;
+    return `\\triangleavall ${content}\\par${childrenTeX}`;
 }
 
 async function processListItem(
@@ -220,6 +231,8 @@ async function processTable(
     return latexTable;
 }
 
+// Main function
+
 export async function processBlocks(
     blocks: Block[],
     notionToken: string,
@@ -281,6 +294,9 @@ export async function processBlocks(
                     break;
                 case 'toggle':
                     tex = await processToggle(block, notionToken, pageId, level, setError);
+                    break;
+                case 'quote':
+                    tex = processQuote(block);
                     break;
             }
 
