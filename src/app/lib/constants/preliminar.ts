@@ -32,10 +32,44 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 % PER CALLOUTS, CITES I REPLICAR ESTILS DE NOTION
 \\usepackage[dvipsnames]{xcolor}
 \\usepackage[most,breakable]{tcolorbox}
-\\usepackage[normalem]{ulem}
-\\usepackage[autostyle,babel]{csquotes}
 \\usepackage[framemethod=TikZ]{mdframed}
 \\usepackage{fontawesome}
+% PER CODI
+\\usepackage{minted}
+\\tcbuselibrary{minted}
+\\usepackage{soul}
+\\usepackage{inconsolata} 
+\\definecolor{grisclar}{HTML}{DEDEDE}
+\\definecolor{grisfosc}{HTML}{2E2E2E}
+\\definecolor{blaufosc}{HTML}{4B9ACF}
+\\definecolor{vermellclar}{HTML}{FA2673}
+\\definecolor{gris}{HTML}{8C8C8C}
+\\newtcblisting{code}[1]{
+  colback=grisfosc,
+  colframe=blaufosc,
+  coltext=white,
+  listing engine=minted,
+  minted language=#1,
+  minted options={
+    style=monokai,
+    fontsize=\\small,
+    breaklines,
+    autogobble
+  },
+  left=10pt, right=10pt,
+  top=8pt, bottom=8pt,
+  boxsep=0pt,
+  listing only
+}
+\\renewcommand{\\texttt}[1]{%
+  \\begingroup
+  \\sethlcolor{grisclar}%
+  \\hl{{\\color{vermellclar}\\ttfamily\\small #1}}%
+  \\endgroup
+}
+\\newcommand{\\codeCaption}[1]{\\\par%
+  {\\small\\textcolor{gris}{#1}}%
+\\par}
 % SEPARACIÓ ABANS I DESPRÉS DE LES EQUACIONS
 \\newlength{\\myeqskip}
 \\setlength{\\myeqskip}{12pt}
@@ -47,12 +81,13 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 }
 % LINKS MÉS BONICS
 \\hypersetup{
-    colorlinks=true, 
-    linkcolor=blue, 
-    urlcolor=blue, 
-    citecolor=blue
+  colorlinks=true, 
+  linkcolor=blue, 
+  urlcolor=blue, 
+  citecolor=blue
 }
 % CITES ESTILITZADES
+\\usepackage[autostyle,babel]{csquotes}
 \\newmdenv[
   leftline=true,
   topline=false,
@@ -96,6 +131,6 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 \\section*{Introducció}
 Bla Bla Bla
 
-% ----> POSA EL CODI TEX GENERAT AQUÍ <----
+% ----> POSA EL CODI TeX GENERAT AQUÍ <----
 
 \\end{document}`

@@ -1,5 +1,6 @@
 import { Block, RichText, ImageBlock, EquationBlock, Table, TableRow, Cell, Chunk, Mention } from '../notion/types';
 import fetchData from './fetchData';
+import { supportedMintedLanguages } from '../constants/codeLanguages';
 
 
 function nestStyles(text: string, annotations: RichText['annotations']): string {
@@ -22,10 +23,22 @@ function processChunks(rich_text: Chunk[]): string {
     return rich_text.map(chunk => {
         if (chunk.type === 'text') {
             let text = chunk.text?.content || '';
-            if (chunk.annotations) {
-                text = nestStyles(text, chunk.annotations);
+            if (chunk.text?.link && chunk.text.link.url) {
+                // If the chunk is a link, wrap with \href
+                const url = chunk.text.link.url;
+                // Use https if the url starts with http only
+                const safeUrl = url.startsWith('http://') ? url.replace('http://', 'https://') : url;
+                let styledText = text;
+                if (chunk.annotations) {
+                    styledText = nestStyles(text, chunk.annotations);
+                }
+                return `\\href{${safeUrl}}{${styledText}}`;
+            } else {
+                if (chunk.annotations) {
+                    text = nestStyles(text, chunk.annotations);
+                }
+                return text;
             }
-            return text;
         } else if (chunk.type === 'equation') {
             return `$${chunk.equation?.expression || ''}$`;
         } else if (chunk.type === 'mention' && chunk.mention?.type === 'page') {
@@ -51,7 +64,26 @@ const processables = [
     'quote',
     'file',
     'child_page',
+    'code',
 ];
+
+function processCode(block: Block): string {
+    // block.code.language, block.code.rich_text, block.code.caption
+    const codeBlock = block as Block & { code: { language?: string; rich_text?: RichText[]; caption?: RichText[] } };
+    let language = codeBlock.code?.language || '';
+    if (!supportedMintedLanguages.includes(language)) {
+        language = 'text';
+    }
+    // Join all rich_text plain_texts for code content
+    const content = (codeBlock.code?.rich_text || [])
+        .map(rt => rt.plain_text || '')
+        .join('');
+    // Join all caption plain_texts for caption
+    const caption = (codeBlock.code?.caption || [])
+        .map(rt => rt.plain_text || '')
+        .join('');
+    return `\\begin{code}{${language}}\n${content}\n\\end{code}\n` + (caption ? `\\codeCaption{${caption}}` : '');
+}
 
 function processParagraph(block: Block): string {
     const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
@@ -329,6 +361,9 @@ export async function processBlocks(
                     break;
                 case 'child_page':
                     tex = processSubpage(block);
+                    break;
+                case 'code':
+                    tex = processCode(block);
                     break;
             }
 
