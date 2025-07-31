@@ -36,9 +36,6 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 \\usepackage[autostyle,babel]{csquotes}
 \\usepackage[framemethod=TikZ]{mdframed}
 \\usepackage{fontawesome}
-\\usepackage{mathabx}
-\\newcommand{\\triangleavall}{\\scalebox{1.5}{$\\blacktriangledown$\\;}}
-\\newcommand{\\Triangleavall}{\\scalebox{2}{$\\blacktriangledown$\\;}}
 % SEPARACIÓ ABANS I DESPRÉS DE LES EQUACIONS
 \\newlength{\\myeqskip}
 \\setlength{\\myeqskip}{12pt}

@@ -55,13 +55,13 @@ const processables = [
 
 function processParagraph(block: Block): string {
     const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-    return `${content}\\par`;
+    return `${content} \\par`;
 }
 
 function processHeading(block: Block): string {
     const blockData = block[block.type] as { rich_text?: RichText[]; is_toggleable?: boolean };
     const content = processChunks(blockData?.rich_text || []);
-    const prefix = blockData?.is_toggleable ? '\\Triangleavall ' : '';
+    const prefix = blockData?.is_toggleable ? '\\faAngleDown \\, ' : ''; // Opcions: \faCaretDown o \faAngleDown
     switch (block.type) {
         case 'heading_1': return `\\section*{${prefix}${content}}`;
         case 'heading_2': return `\\subsection*{${prefix}${content}}`;
@@ -105,7 +105,7 @@ async function processToggle(
             // Ignore children errors for now
         }
     }
-    return `\\triangleavall ${content}\\par${childrenTeX}`;
+    return `\\faAngleDown \\, ${content} \\par${childrenTeX}`; // OPCIONS: \faCaretDown o \faAngleDown
 }
 
 async function processListItem(
