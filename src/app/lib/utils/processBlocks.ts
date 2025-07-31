@@ -1,7 +1,175 @@
 import { Block, RichText, ImageBlock, EquationBlock, Table, TableRow, Cell } from '../notion/types';
 import fetchData from './fetchData';
 
-// Process a Notion table block and its children (table rows)
+const processables = [
+    'paragraph',
+    'bulleted_list_item',
+    'numbered_list_item',
+    'heading_1',
+    'heading_2',
+    'heading_3',
+    'equation',
+    'image',
+    'table',
+    'toggle',
+];
+// Process a toggle block: prepend '▼' to content, then append children TeX
+async function processToggle(
+    block: Block,
+    notionToken: string,
+    pageId: string,
+    level: number,
+    setError?: unknown
+): Promise<string> {
+    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    let childrenTeX = '';
+    if (block.has_children) {
+        try {
+            const children = await fetchData(block.id, notionToken, setError);
+            if (children && children.length > 0) {
+                const childResult = await processBlocks(
+                    children as Block[],
+                    notionToken,
+                    pageId,
+                    level + 1,
+                    block.id,
+                    setError
+                );
+                childrenTeX = childResult.texBlocks.map(b => '\n' + b.tex).join('');
+            }
+        } catch {
+            // Ignore children errors for now
+        }
+    }
+    return `▼ ${content}\\par${childrenTeX}`;
+}
+
+// Helper to nest LaTeX commands for multiple styles
+function nestStyles(text: string, annotations: RichText['annotations']): string {
+    let result = text;
+    if (annotations.code) result = `\\texttt{${result}}`;
+    if (annotations.strikethrough) result = `\\sout{${result}}`;
+    if (annotations.underline) result = `\\underline{${result}}`;
+    if (annotations.italic) result = `\\textit{${result}}`;
+    if (annotations.bold) result = `\\textbf{${result}}`;
+    return result;
+}
+
+function processChunks(rich_text: RichText[]): string {
+    if (!Array.isArray(rich_text)) return '';
+    return rich_text.map(chunk => {
+        if (chunk.type === 'text') {
+            let text = chunk.text?.content || '';
+            if (chunk.annotations) {
+                text = nestStyles(text, chunk.annotations);
+            }
+            return text;
+        } else if (chunk.type === 'equation') {
+            return `$${chunk.equation?.expression || ''}$`;
+        }
+        return 'ERROR DE LÒGICA';
+    }).join('');
+}
+
+function processParagraph(block: Block): string {
+    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    return `${content}\\par`;
+}
+
+function processHeading(block: Block): string {
+    const blockData = block[block.type] as { rich_text?: RichText[]; is_toggleable?: boolean };
+    const content = processChunks(blockData?.rich_text || []);
+    const prefix = blockData?.is_toggleable ? '▼ ' : '';
+    switch (block.type) {
+        case 'heading_1': return `\\section*{${prefix}${content}}`;
+        case 'heading_2': return `\\subsection*{${prefix}${content}}`;
+        case 'heading_3': return `\\subsubsection*{${prefix}${content}}`;
+        default: return '';
+    }
+}
+
+function processEquation(block: Block): string {
+    let expr = '';
+    if (typeof block.equation === 'object' && block.equation && 'expression' in block.equation) {
+        expr = (block.equation as { expression?: string }).expression || '';
+    }
+    return `\\begin{equation*}${expr}\\end{equation*}`;
+}
+
+async function processListItem(
+    block: Block,
+    notionToken: string,
+    pageId: string,
+    level: number,
+    setError?: unknown
+): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
+    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    const { childrenTeX, numBlocsProcessats, msgErrorOutput } = await processListItemChildren(
+        block,
+        notionToken,
+        pageId,
+        level,
+        setError
+    );
+
+    const listEnv = block.type === 'bulleted_list_item' ? 'itemize' : 'enumerate';
+    const tex = `\\begin{${listEnv}}\n\\item ${content}${childrenTeX}\n\\end{${listEnv}}`;
+
+    return { tex, numBlocsProcessats: numBlocsProcessats + 1, msgErrorOutput };
+}
+
+async function processListItemChildren(
+    block: Block,
+    notionToken: string,
+    pageId: string,
+    level: number,
+    setError?: unknown
+): Promise<{ childrenTeX: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
+    let childrenTeX = '';
+    let numBlocsProcessats = 0;
+    let msgErrorOutput: string | null = null;
+
+    if (block.has_children) {
+        try {
+            const children = await fetchData(block.id, notionToken, setError);
+            if (children && children.length > 0) {
+                const childResult = await processBlocks(
+                    children as Block[],
+                    notionToken,
+                    pageId,
+                    level + 1,
+                    block.id,
+                    setError
+                );
+                childrenTeX = childResult.texBlocks.map(b => '\n' + b.tex).join('');
+                numBlocsProcessats = childResult.numBlocsProcessats;
+                msgErrorOutput = childResult.msgErrorOutput;
+            }
+        } catch {
+            msgErrorOutput = "Error inesperat obtenint o processant els children recursivament.";
+        }
+    }
+
+    return { childrenTeX, numBlocsProcessats, msgErrorOutput };
+}
+
+function processImage(block: Block): string {
+    const imageBlock = block as ImageBlock;
+    let imageUrl = '';
+    let caption = '';
+
+    if (imageBlock.image.type === 'file' && imageBlock.image.file) {
+        const url = imageBlock.image.file.url;
+        const cleanUrl = url.split(/[?#]/)[0];
+        imageUrl = cleanUrl.substring(cleanUrl.lastIndexOf('/') + 1);
+    } else if (imageBlock.image.type === 'external' && imageBlock.image.external) {
+        imageUrl = imageBlock.image.external.url;
+    }
+
+    caption = processChunks(imageBlock.image.caption || []);
+    return `\\begin{figure}[H]\n    \\centering\n    \\includegraphics[scale = 0.4]{${imageUrl}}\n    \\caption{${caption}}\n\\end{figure}`;
+}
+
 async function processTable(
     block: Table,
     notionToken: string,
@@ -50,142 +218,6 @@ async function processTable(
     ].join('\n');
 
     return latexTable;
-}
-
-const processables = [
-    'paragraph',
-    'bulleted_list_item',
-    'numbered_list_item',
-    'heading_1',
-    'heading_2',
-    'heading_3',
-    'equation',
-    'image',
-    'table',
-];
-
-// Helper to nest LaTeX commands for multiple styles
-function nestStyles(text: string, annotations: RichText['annotations']): string {
-    let result = text;
-    if (annotations.code) result = `\\texttt{${result}}`;
-    if (annotations.strikethrough) result = `\\sout{${result}}`;
-    if (annotations.underline) result = `\\underline{${result}}`;
-    if (annotations.italic) result = `\\textit{${result}}`;
-    if (annotations.bold) result = `\\textbf{${result}}`;
-    return result;
-}
-
-function processChunks(rich_text: RichText[]): string {
-    if (!Array.isArray(rich_text)) return '';
-    return rich_text.map(chunk => {
-        if (chunk.type === 'text') {
-            let text = chunk.text?.content || '';
-            if (chunk.annotations) {
-                text = nestStyles(text, chunk.annotations);
-            }
-            return text;
-        } else if (chunk.type === 'equation') {
-            return `$${chunk.equation?.expression || ''}$`;
-        }
-        return 'ERROR DE LÒGICA';
-    }).join('');
-}
-
-async function processListItemChildren(
-    block: Block,
-    notionToken: string,
-    pageId: string,
-    level: number,
-    setError?: unknown
-): Promise<{ childrenTeX: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
-    let childrenTeX = '';
-    let numBlocsProcessats = 0;
-    let msgErrorOutput: string | null = null;
-
-    if (block.has_children) {
-        try {
-            const children = await fetchData(block.id, notionToken, setError);
-            if (children && children.length > 0) {
-                const childResult = await processBlocks(
-                    children as Block[],
-                    notionToken,
-                    pageId,
-                    level + 1,
-                    block.id,
-                    setError
-                );
-                childrenTeX = childResult.texBlocks.map(b => '\n' + b.tex).join('');
-                numBlocsProcessats = childResult.numBlocsProcessats;
-                msgErrorOutput = childResult.msgErrorOutput;
-            }
-        } catch {
-            msgErrorOutput = "Error inesperat obtenint o processant els children recursivament.";
-        }
-    }
-
-    return { childrenTeX, numBlocsProcessats, msgErrorOutput };
-}
-
-function processParagraph(block: Block): string {
-    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-    return `${content}\\par`;
-}
-
-function processHeading(block: Block): string {
-    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-    switch (block.type) {
-        case 'heading_1': return `\\section*{${content}}`;
-        case 'heading_2': return `\\subsection*{${content}}`;
-        case 'heading_3': return `\\subsubsection*{${content}}`;
-        default: return '';
-    }
-}
-
-async function processListItem(
-    block: Block,
-    notionToken: string,
-    pageId: string,
-    level: number,
-    setError?: unknown
-): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
-    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
-    const { childrenTeX, numBlocsProcessats, msgErrorOutput } = await processListItemChildren(
-        block,
-        notionToken,
-        pageId,
-        level,
-        setError
-    );
-
-    const listEnv = block.type === 'bulleted_list_item' ? 'itemize' : 'enumerate';
-    const tex = `\\begin{${listEnv}}\n\\item ${content}${childrenTeX}\n\\end{${listEnv}}`;
-
-    return { tex, numBlocsProcessats: numBlocsProcessats + 1, msgErrorOutput };
-}
-
-function processEquation(block: Block): string {
-    let expr = '';
-    if (typeof block.equation === 'object' && block.equation && 'expression' in block.equation) {
-        expr = (block.equation as { expression?: string }).expression || '';
-    }
-    return `\\begin{equation*}${expr}\\end{equation*}`;
-}
-
-function processImage(block: Block): string {
-    const imageBlock = block as ImageBlock;
-    let imageUrl = '';
-    let caption = '';
-
-    if (imageBlock.image.type === 'file' && imageBlock.image.file) {
-        const url = imageBlock.image.file.url;
-        const cleanUrl = url.split(/[?#]/)[0];
-        imageUrl = cleanUrl.substring(cleanUrl.lastIndexOf('/') + 1);
-    } else if (imageBlock.image.type === 'external' && imageBlock.image.external) {
-        imageUrl = imageBlock.image.external.url;
-    }
-
-    caption = processChunks(imageBlock.image.caption || []);
-    return `\\begin{figure}[H]\n    \\centering\n    \\includegraphics[scale = 0.4]{${imageUrl}}\n    \\caption{${caption}}\n\\end{figure}`;
 }
 
 export async function processBlocks(
@@ -247,6 +279,9 @@ export async function processBlocks(
                 case 'table':
                     tex = await processTable(block as Table, notionToken, pageId, setError);
                     break;
+                case 'toggle':
+                    tex = await processToggle(block, notionToken, pageId, level, setError);
+                    break;
             }
 
             if (tex) {
@@ -264,8 +299,8 @@ export async function processBlocks(
                 }
             }
 
-            // Process children for non-list items
-            if (block.has_children && !isListItem) {
+            // For idented paragraphs or toggle headings we also process the children but with no hierarchy
+            if (block.has_children && !isListItem && block.type !== 'toggle' && block.type !== 'table') {
                 try {
                     const children = await fetchData(block.id, notionToken, setError);
                     if (children && children.length > 0) {
