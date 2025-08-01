@@ -86,6 +86,9 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
   urlcolor=blue, 
   citecolor=blue
 }
+% EMOJIS
+\\usepackage{twemojis}
+\\let\\emoji\\texttwemoji
 % CITES ESTILITZADES
 \\usepackage[autostyle,babel]{csquotes}
 \\newmdenv[

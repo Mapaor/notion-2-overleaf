@@ -1,19 +1,13 @@
-/**
- * Post-processes LaTeX code to merge consecutive lists (itemize/enumerate) into a single environment.
- * @param inputTex The LaTeX code to process
- * @returns The processed LaTeX code with merged lists
- */
+import { textcompUnicodeToMacro } from "../constants/textcomp";
+
 export function postprocessTex(inputTex: string): string {
-    return mergeConsecutiveLists(inputTex);
+    const mergedTex: string = mergeConsecutiveLists(inputTex);
+    const emojiConvertedTex: string = convertEmojis(mergedTex);
+    const unicodeConvertedTex: string = convertUnicodeToMacro(emojiConvertedTex);
+    const outputTex: string = unicodeConvertedTex;
+    return outputTex;
 }
 
-
-/**
- * Merges consecutive LaTeX list environments (itemize/enumerate) into a single environment.
- * Handles whitespace and preserves order. Works for both itemize and enumerate.
- * @param text The LaTeX code to process
- * @returns The processed LaTeX code with merged lists
- */
 
 function mergeConsecutiveLists(text: string): string {
   // 1) recursively pull up any same‑type nested \begin…\end blocks
@@ -67,5 +61,27 @@ function mergeConsecutiveLists(text: string): string {
   return out;
 }
 
+function convertEmojis(text: string): string {
+  // Replace all emoji characters with their Unicode codepoint in \emoji{xxxx} format
+  // This regex matches most emoji codepoints, including surrogate pairs
+  // For more robust emoji detection, consider using an emoji library
+  return text.replace(/([\p{Emoji_Presentation}\p{Emoji}\u200d]+)/gu, (match) => {
+    // Remove variation selectors (e.g., \ufe0f)
+    const cleaned = match.replace(/\ufe0f/g, '');
+    // Convert each codepoint to hex, join with '-' for multi-part emojis
+    const codepoints = Array.from(cleaned).map(c => c.codePointAt(0)?.toString(16)).filter(Boolean);
+    if (codepoints.length === 0) return match;
+    return `\\emoji{${codepoints.join('-')}}`;
+  });
+}
 
-
+function convertUnicodeToMacro(text: string): string {
+  return text.replace(/[^\x00-\x7F]/g, (char) => {
+    const hexCode = char.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0");
+    if (hexCode && textcompUnicodeToMacro[hexCode]) {
+      return textcompUnicodeToMacro[hexCode];
+    }
+    // If not found, return the codepoint in U+XXXX format
+    return 'U+' + hexCode;
+  });
+}
