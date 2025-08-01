@@ -12,6 +12,7 @@ import { postprocessTex } from '../lib/utils/postProcess';
 export default function SimpleTeXButton() {
   const [error, setError] = useState<string | null>(null);
   const [texOutput, setTeXOutput] = useState<string | null>(null);
+  const [hasWeirdChars, setHasWeirdChars] = useState<boolean>(false);
   const [progress, setProgress] = useState<{ current: number; total: number; loading: boolean }>({ current: 0, total: 0, loading: false });
 
   // Hardcoded values
@@ -45,12 +46,12 @@ export default function SimpleTeXButton() {
         const texString = (outputRebut.texBlocks && outputRebut.texBlocks.length > 0)
           ? outputRebut.texBlocks.map((b: { tex: string }) => b.tex).join('\n')
           : 'No TeX blocks generated.';
-        const defTexString = postprocessTex(texString);
-        setTeXOutput(defTexString);
+        setTeXOutput(postprocessTex(texString)[0]);
+        setHasWeirdChars(postprocessTex(texString)[1]);
       }
     } catch (err) {
       setProgress(prev => ({ ...prev, loading: false }));
-      setError('Error inesperat');
+      setError('Error inesperat: ' + (err instanceof Error ? err.message : 'Unknown error'));
       setTeXOutput(null);
     }
   };
@@ -83,7 +84,7 @@ export default function SimpleTeXButton() {
             <details className="mt-4">
               <summary className="cursor-pointer font-semibold text-green-700">Tot junt</summary>
               <div className="mt-2">
-                <TexCode code={concatTex(Preliminar, texOutput)} />
+                <TexCode code={concatTex(Preliminar, texOutput, hasWeirdChars)} />
               </div>
             </details>
           </>
