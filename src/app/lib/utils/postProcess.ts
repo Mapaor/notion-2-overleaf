@@ -1,13 +1,26 @@
 import { textcompUnicodeToMacro } from "../constants/textcomp";
 
-export function postprocessTex(inputTex: string): string {
+export function postprocessTex(inputTex: string): [string, boolean] {
     const mergedTex: string = mergeConsecutiveLists(inputTex);
     const emojiConvertedTex: string = convertEmojis(mergedTex);
-    const unicodeConvertedTex: string = convertUnicodeToMacro(emojiConvertedTex);
-    const outputTex: string = unicodeConvertedTex;
-    return outputTex;
+    const unicodeConvertedTex: [string, boolean] = convertUnicode(emojiConvertedTex);
+    const outputTex: string = unicodeConvertedTex[0];
+    return [outputTex, unicodeConvertedTex[1]];
 }
 
+function convertUnicode(text: string): [string, boolean] {
+  let hasWeirdChars = false;
+  const result = text.replace(/[^\x00-\x7F]/g, (char) => {
+    const hexCode = char.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0");
+    if (hexCode && textcompUnicodeToMacro[hexCode]) {
+      return textcompUnicodeToMacro[hexCode];
+    } else{
+    hasWeirdChars = true;
+    return 'U+' + hexCode;
+    }
+  });
+  return [result, hasWeirdChars];
+}
 
 function mergeConsecutiveLists(text: string): string {
   // 1) recursively pull up any same‑type nested \begin…\end blocks
@@ -75,13 +88,3 @@ function convertEmojis(text: string): string {
   });
 }
 
-function convertUnicodeToMacro(text: string): string {
-  return text.replace(/[^\x00-\x7F]/g, (char) => {
-    const hexCode = char.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0");
-    if (hexCode && textcompUnicodeToMacro[hexCode]) {
-      return textcompUnicodeToMacro[hexCode];
-    }
-    // If not found, return the codepoint in U+XXXX format
-    return 'U+' + hexCode;
-  });
-}

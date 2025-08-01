@@ -19,6 +19,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [msgOutput, setOutput] = useState<string | null>(null);
   const [texOutput, setTeXOutput] = useState<string | null>(null);
+  const [hasWeirdChars, setHasWeirdChars] = useState<boolean>(false);
   const [progress, setProgress] = useState<{ current: number; total: number; loading: boolean }>({ current: 0, total: 0, loading: false });
 
   const fetchDataHandler = async () => {
@@ -71,8 +72,8 @@ export default function Home() {
             ? outputRebut.texBlocks.map((b: { tex: string }) => b.tex).join('\n')
             : 'No TeX blocks generated.';
           console.log("Codi TeX rebut:", texString);
-          const defTexString = postprocessTex(texString);
-          setTeXOutput(defTexString);
+          setTeXOutput(postprocessTex(texString)[0]);
+          setHasWeirdChars(postprocessTex(texString)[1]);
         }
       } catch (err: unknown) {
         setProgress(prev => ({ ...prev, loading: false }));
@@ -158,7 +159,7 @@ export default function Home() {
           <details className="mt-4">
             <summary className="cursor-pointer font-semibold text-green-700">Tot junt</summary>
             <div className="mt-2">
-          <TexCode code={concatTex(Preliminar, texOutput)} />
+          <TexCode code={concatTex(Preliminar, texOutput, hasWeirdChars)} />
             </div>
           </details>
         </>
