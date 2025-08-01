@@ -7,6 +7,12 @@ export function concatTex(preliminar: string, texOutput: string, hasWeirdChars: 
   // Add texOutput and the final \end{document}
   let finalTex = `${prelimWithoutEnd}\n${texOutput}\n\n\\end{document}`;
 
+  // LOGS
+  const hasConversionLogs = hasWeirdChars && true;
+  if (hasConversionLogs) {
+    finalTex += `\n\n%%%%%%%%%%%%%%%%%%%% WARNINGS SOBRE LA CONVERSIÓ %%%%%%%%%%%%%%%%%%%%%%`
+  }
+
   // If hasWeirdChars is true, add a comment at the end '% Conté caràcters UNICODE no suportats, mostrats com a U+XXXX'
   if (hasWeirdChars) {
     finalTex += "\n\n% NOTA: S'han detectat caràcters UNICODE que no s'han pogut convertir. Es mostren al document en format U+XXXX. " +

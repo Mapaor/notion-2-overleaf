@@ -16,7 +16,7 @@ function convertUnicode(text: string): [string, boolean] {
       return textcompUnicodeToMacro[hexCode];
     } else{
     hasWeirdChars = true;
-    return 'U+' + hexCode;
+    return '\\notRendered{U+' + hexCode + '}';
     }
   });
   return [result, hasWeirdChars];

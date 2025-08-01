@@ -106,6 +106,13 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
   innertopmargin=10pt,
   innerbottommargin=10pt,
 ]{fancyquote}
+% PER AVISAR DE CARÀCTERS UNICODE ESTRANYS
+\\newcommand{\\notRendered}[1]{%
+  \\begingroup
+  \\sethlcolor{yellow}%
+  \\hl{{\\color{red}\\ttfamily\\small #1}}%
+  \\endgroup
+}
 % EXTRA: MARCA D'AIGUA (OPCIONAL)
 \\usepackage{transparent}
 \\usepackage{eso-pic}
