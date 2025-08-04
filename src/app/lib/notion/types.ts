@@ -15,7 +15,29 @@ export type PDF =
         external: NotionExternal;
         caption: RichText[];
       };
+});
+
+
+// Video block type (discriminated union like PDF)
+export type Video =
+  | (Block & {
+      type: 'video';
+      video: {
+        type: 'file';
+        file: NotionFile;
+        caption?: RichText[];
+      };
+    })
+  | (Block & {
+      type: 'video';
+      video: {
+        type: 'external';
+        external: NotionExternal;
+        caption?: RichText[];
+      };
     });
+
+
 // Embed block type
 export type Embed = Block & {
     type: 'embed';

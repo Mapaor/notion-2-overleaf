@@ -1,4 +1,4 @@
-import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF } from '../notion/types';
+import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF, Video } from '../notion/types';
 import fetchData from './fetchData';
 import { supportedMintedLanguages } from '../constants/codeLanguages';
 
@@ -78,7 +78,8 @@ const processables = [
     'column',
     'bookmark',
     'embed',
-    'pdf'
+    'pdf',
+    'video'
 ];
 
 function processParagraph(block: Block): string {
@@ -417,15 +418,29 @@ function processPDF(block: PDF, pageId: string): string {
         url = block.pdf.external.url;
     } else if (block.pdf.type === 'file') {
         // Notion internal: link to the Notion page and block
-        console.log("FILE BLOCK ID: ", block.id)
         const blockId = (block.id || '').replace(/-/g, '');
-        console.log("FILE BLOCK ID PROCESSED: ", blockId)
         url = `https://notion.so/${pageId}#${blockId}`;
     } else return '';
     let displayUrl = url.replace(/^https?:\/\//, '');
     displayUrl = escapeLatex(displayUrl);
     if (displayUrl.endsWith('/')) displayUrl = displayUrl.slice(0, -1);
     const message = `[\\notRendered{Embed PDF}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
+    return message;
+}
+
+function processVideo(block: Video, pageId: string): string{
+    let url = '';
+    if (block.video.type === 'external') {
+        url = block.video.external.url;
+    } else if (block.video.type === 'file') {
+        // Notion internal: link to the Notion page and block
+        const blockId = (block.id || '').replace(/-/g, '');
+        url = `https://notion.so/${pageId}#${blockId}`;
+    } else return '';
+    let displayUrl = url.replace(/^https?:\/\//, '');
+    displayUrl = escapeLatex(displayUrl);
+    if (displayUrl.endsWith('/')) displayUrl = displayUrl.slice(0, -1);
+    const message = `[\\notRendered{Embed Video}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
     return message;
 }
 
@@ -519,6 +534,8 @@ export async function processBlocks(
                 case 'pdf':
                     tex = processPDF(block as PDF, pageId);
                     break;
+                case 'video':
+                    tex = processVideo(block as Video, pageId);
             }
 
             if (tex) {
