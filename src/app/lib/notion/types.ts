@@ -8,13 +8,26 @@ export type Bookmark = Block & {
 };
 
 // Tipus Mention segons l'estructura real de la Notion API
-export type Mention = {
-    type: 'page';
-    page: {
-        id: string;
+export type Mention =
+    | {
+        type: 'page';
+        page: {
+            id: string;
+        };
+        // Altres tipus de mention no es gestionen ara
+    }
+    | {
+        type: 'link_mention';
+        link_mention: {
+            href: string;
+            title: string;
+            icon_url: string;
+            description: string;
+            link_author: string;
+            link_provider: string;
+            thumbnail_url: string;
+        };
     };
-    // Altres tipus de mention no es gestionen ara
-};
 
 // Tipus Chunk segons l'estructura real de la Notion API
 export type Chunk =

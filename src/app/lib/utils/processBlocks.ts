@@ -41,10 +41,18 @@ function processChunks(rich_text: Chunk[]): string {
             }
         } else if (chunk.type === 'equation') {
             return `$${chunk.equation?.expression || ''}$`;
-        } else if (chunk.type === 'mention' && chunk.mention?.type === 'page') {
-            const pageId = chunk.mention.page.id.replace(/-/g, '');
-            const name = escapeLatex(chunk.plain_text || 'Untitled');
-            return `~\\href{https://notion.so/${pageId}}{\\faFileTextO \\, ${name}}`;
+        } else if (chunk.type === 'mention') {
+            if (chunk.mention?.type === 'page'){
+                const pageId = chunk.mention.page.id.replace(/-/g, '');
+                const name = escapeLatex(chunk.plain_text || 'Untitled');
+                return `~\\href{https://notion.so/${pageId}}{\\faFileTextO \\, ${name}}`;
+            } else if (chunk.mention?.type === 'link_mention'){
+                const title = chunk.mention.link_mention.title
+                const href = chunk.mention.link_mention.href
+                return `\\href{${href}}{${title}}`;
+            } else{
+                return '';
+            }
         }
         return 'ERROR DE LÒGICA';
     }).join('');
