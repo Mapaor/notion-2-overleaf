@@ -73,6 +73,13 @@ export type Bookmark = Block & {
     };
 };
 
+export type LinkPreview = Block & {
+    type: 'link_preview',
+    link_preview: {
+      url: string
+    }
+}
+
 // Tipus Mention segons l'estructura real de la Notion API
 export type Mention =
     | {

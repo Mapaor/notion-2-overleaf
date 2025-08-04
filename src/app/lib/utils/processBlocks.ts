@@ -1,4 +1,4 @@
-import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF, Video, Audio } from '../notion/types';
+import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF, Video, Audio, LinkPreview } from '../notion/types';
 import fetchData from './fetchData';
 import { supportedMintedLanguages } from '../constants/codeLanguages';
 
@@ -89,7 +89,8 @@ const processables = [
     'pdf',
     'video',
     'audio',
-    'child_database'
+    'child_database',
+    'link_preview'
 ];
 
 function processParagraph(block: Block): string {
@@ -480,6 +481,15 @@ function processChildDatabase(block: Block, pageId: string): string {
     return message;
 }
 
+function processLinkPreview(block: LinkPreview, pageId: string): string {
+    const blockId = (block.id || '').replace(/-/g, '');
+    const url = block.link_preview.url;
+    let displayUrl = url.replace(/^https?:\/\//, '');
+    displayUrl = escapeLatex(displayUrl);
+    if (displayUrl.endsWith('/')) displayUrl = displayUrl.slice(0, -1);
+    return `[\\notRendered{Link Preview}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
+}
+
 // Main function
 
 export async function processBlocks(
@@ -576,6 +586,8 @@ export async function processBlocks(
                     tex = processAudio(block as Audio, pageId);
                 case 'child_database':
                     tex = processChildDatabase(block, pageId);
+                case 'link_preview':
+                    tex = processLinkPreview(block as LinkPreview, pageId)
             }
 
             if (tex) {
