@@ -3,6 +3,7 @@ import { useState } from 'react';
 import fetchData from '../lib/utils/fetchData';
 import { processBlocks } from '../lib/utils/processBlocks';
 import type { Block } from '../lib/notion/types';
+import type { BlockObjectResponse } from '@notionhq/client/build/src/api-endpoints';
 import TexCode from '../components/TexCode';
 import { Preliminar } from '../lib/constants/preliminar';
 import { concatTex } from '../lib/utils/TexConcat';
@@ -24,7 +25,7 @@ export default function SimpleTeXButton() {
     setTeXOutput(null);
     setProgress({ current: 0, total: 0, loading: true });
     try {
-      const jsonBlocs = await fetchData(pageId, notionToken, setError);
+      const jsonBlocs: BlockObjectResponse[] = await fetchData(pageId, notionToken, setError);
       if (!jsonBlocs) {
         setProgress({ current: 0, total: 0, loading: false });
         return;

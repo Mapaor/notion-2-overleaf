@@ -1,5 +1,7 @@
 import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF, Video, Audio, LinkPreview, SyncedBlock } from '../notion/types';
+import type { PageObjectResponse } from '@notionhq/client/build/src/api-endpoints';
 import fetchData from './fetchData';
+import getPage from './getPage';
 import { supportedMintedLanguages } from '../constants/codeLanguages';
 
 
@@ -16,6 +18,62 @@ function nestStyles(text: string, annotations: RichText['annotations']): string 
 function escapeLatex(str: string): string {
     // Escape _ and other common LaTeX special chars
     return str.replace(/([_&#%$~^{}\\])/g, r => `\\${r}`);
+}
+
+// Page info cache to store fetched page information
+const pageInfoCache = new Map<string, { title: string; icon: string }>();
+
+// Helper function to get page title and icon
+async function getPageInfo(pageId: string, notionToken: string): Promise<{ title: string; icon: string }> {
+    // Check cache first
+    if (pageInfoCache.has(pageId)) {
+        return pageInfoCache.get(pageId)!;
+    }
+
+    try {
+        const pageResult = await getPage(pageId, notionToken);
+        
+        // Check if access was denied
+        if ('accessDenied' in pageResult && pageResult.accessDenied) {
+            const fallback = { title: 'Page not accessible by the integration', icon: '\\faFileTextO' };
+            pageInfoCache.set(pageId, fallback);
+            return fallback;
+        }
+        
+        const page = pageResult as PageObjectResponse;
+        
+        // Extract title from page properties
+        let title = 'Untitled';
+        const titleProperty = page.properties?.title;
+        if (titleProperty && 'title' in titleProperty && Array.isArray(titleProperty.title)) {
+            const titleText = titleProperty.title
+                .map((chunk: { plain_text?: string }) => chunk.plain_text || '')
+                .join('');
+            if (titleText.trim()) {
+                title = titleText.trim();
+            }
+        }
+        
+        // Extract icon
+        let icon = '\\faFileTextO'; // Default icon
+        if (page.icon) {
+            if (page.icon.type === 'emoji' && 'emoji' in page.icon && page.icon.emoji) {
+                icon = page.icon.emoji;
+            } else if (page.icon.type === 'external' || page.icon.type === 'file') {
+                icon = '\\faFileTextO'; // Keep default for external/file icons
+            }
+        }
+        
+        const result = { title: escapeLatex(title), icon };
+        pageInfoCache.set(pageId, result);
+        return result;
+    } catch (error) {
+        // For any other errors, use fallback
+        console.error('Error fetching page info:', error);
+        const fallback = { title: 'Untitled', icon: '\\faFileTextO' };
+        pageInfoCache.set(pageId, fallback);
+        return fallback;
+    }
 }
 
 function processChunks(rich_text: Chunk[]): string {
@@ -43,9 +101,19 @@ function processChunks(rich_text: Chunk[]): string {
             return `$${chunk.equation?.expression || ''}$`;
         } else if (chunk.type === 'mention') {
             if (chunk.mention?.type === 'page'){
-                const pageId = chunk.mention.page.id.replace(/-/g, '');
-                const name = escapeLatex(chunk.plain_text || 'Untitled');
-                return `~\\href{https://notion.so/${pageId}}{\\faFileTextO \\, ${name}}`;
+                const pageId = chunk.mention.page.id; // Keep original format with dashes
+                const pageIdNoDashes = pageId.replace(/-/g, ''); // For URL only
+                
+                // Check if we have cached page info
+                if (pageInfoCache.has(pageId)) {
+                    const { title, icon } = pageInfoCache.get(pageId)!;
+                    return `~\\href{https://notion.so/${pageIdNoDashes}}{${icon} \\, ${title}}`;
+                }
+                
+                // Fallback to old behavior if not cached
+                let name = chunk.plain_text || 'Untitled';
+                name = escapeLatex(name);
+                return `~\\href{https://notion.so/${pageIdNoDashes}}{\\faFileTextO \\, ${name}}`;
             } else if (chunk.mention?.type === 'link_mention'){
                 const title = chunk.mention.link_mention.title;
                 const href = chunk.mention.link_mention.href;
@@ -125,7 +193,7 @@ async function processToggle(
     notionToken: string,
     pageId: string,
     level: number,
-    setError?: unknown
+    setError?: (error: string) => void
 ): Promise<string> {
     const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
     let childrenTeX = '';
@@ -155,7 +223,7 @@ async function processListItem(
     notionToken: string,
     pageId: string,
     level: number,
-    setError?: unknown
+    setError?: (error: string) => void
 ): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
     let content = '';
     if (block.type === 'to_do' && block.to_do) {
@@ -203,7 +271,7 @@ async function processListItemChildren(
     notionToken: string,
     pageId: string,
     level: number,
-    setError?: unknown
+    setError?: (error: string) => void
 ): Promise<{ childrenTeX: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
     let childrenTeX = '';
     let numBlocsProcessats = 0;
@@ -254,7 +322,7 @@ async function processTable(
     block: Table,
     notionToken: string,
     pageId: string,
-    setError?: unknown
+    setError?: (error: string) => void
 ): Promise<string> {
     // Fetch table rows (children)
     console.log("Processing table block:", block.id);
@@ -423,7 +491,9 @@ function processChildDatabase(block: Block, pageId: string): string {
     return message;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function processLinkPreview(block: LinkPreview, pageId: string): string {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const blockId = (block.id || '').replace(/-/g, '');
     const url = block.link_preview.url;
     let displayUrl = url.replace(/^https?:\/\//, '');
@@ -432,6 +502,7 @@ function processLinkPreview(block: LinkPreview, pageId: string): string {
     return `[\\notRendered{Link Preview}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function processBreadcrumb(block: Block): string {
     return '[\\notRendered{Breadcrumbs}] \\par'
 }
@@ -441,7 +512,7 @@ async function processColumnList(
     notionToken: string,
     pageId: string,
     level: number,
-    setError?: unknown
+    setError?: (error: string) => void
 ): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
     console.log("Processing column_list block:", block.id);
     let columns: Column[] = [];
@@ -501,7 +572,7 @@ async function processSyncedBlock(
     notionToken: string,
     pageId: string,
     level: number,
-    setError?: unknown
+    setError?: (error: string) => void
 ): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
     let numBlocsProcessats = 0;
     let msgErrorOutput: string | null = null;
@@ -532,6 +603,52 @@ async function processSyncedBlock(
     return { tex: childrenTeX, numBlocsProcessats, msgErrorOutput };
 }
 
+// Function to collect all page mentions from blocks and prefetch their info
+async function prefetchPageMentions(blocks: Block[], notionToken: string): Promise<void> {
+    const pageIds = new Set<string>();
+    
+    function collectPageMentions(richText: Chunk[]) {
+        if (!Array.isArray(richText)) return;
+        richText.forEach(chunk => {
+            if (chunk.type === 'mention' && chunk.mention?.type === 'page') {
+                const pageId = chunk.mention.page.id; // Keep original format with dashes
+                pageIds.add(pageId);
+            }
+        });
+    }
+    
+    function processBlockForMentions(block: Block) {
+        // Check different block types for rich_text content
+        const blockData = block[block.type] as { rich_text?: Chunk[]; caption?: Chunk[] };
+        if (blockData?.rich_text) {
+            collectPageMentions(blockData.rich_text);
+        }
+        
+        // Handle specific block types with captions
+        switch (block.type) {
+            case 'image':
+                if (blockData?.caption) collectPageMentions(blockData.caption);
+                break;
+            case 'code':
+                if (blockData?.caption) collectPageMentions(blockData.caption);
+                break;
+            // Add other block types as needed
+        }
+    }
+    
+    // Process all blocks
+    blocks.forEach(processBlockForMentions);
+    
+    // Prefetch page info for all collected page IDs
+    const prefetchPromises = Array.from(pageIds).map(pageId => 
+        getPageInfo(pageId, notionToken).catch(error => {
+            console.error(`Failed to prefetch page info for ${pageId}:`, error);
+        })
+    );
+    
+    await Promise.all(prefetchPromises);
+}
+
 // Main function
 
 export async function processBlocks(
@@ -539,13 +656,25 @@ export async function processBlocks(
     notionToken: string,
     pageId: string,
     level = 1,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     parentBlockId: string | null = null,
-    setError?: unknown,
+    setError?: (error: string) => void,
     onProgress?: (current: number, total: number) => void
 ): Promise<{ numBlocsProcessats: number; msgErrorOutput: string | null; texBlocks: { id: string; tex: string }[] }> {
     if (level > 3) {
         console.log("Nivell màxim d'anidament (3) assolit. No es processaran més nivells.");
         return { numBlocsProcessats: 0, msgErrorOutput: null, texBlocks: [] };
+    }
+
+    // Prefetch page mentions at the top level to populate cache
+    if (level === 1) {
+        console.log("Prefetching page mention information...");
+        try {
+            await prefetchPageMentions(blocks, notionToken);
+            console.log("Page mention prefetching completed.");
+        } catch (error) {
+            console.error("Error prefetching page mentions:", error);
+        }
     }
 
     let numBlocsProcessats = 0;
@@ -675,7 +804,7 @@ export async function processBlocks(
 
             // For idented paragraphs or toggle headings we also process the children but with no hierarchy
             // Skip children processing for column_list and synced_block since they're already handled in their respective processors
-            if (block.has_children && !isListItem && block.type !== 'toggle' && block.type !== 'table' && block.type !== 'column_list' && block.type !== 'synced_block') {
+            if (block.has_children && !isListItem && block.type !== 'toggle' && block.type !== 'table' && block.type !== 'column_list' && block.type !== 'synced_block' && block.type !== 'child_page') {
                 try {
                     const children = await fetchData(block.id, notionToken, setError);
                     if (children && children.length > 0) {

@@ -1,9 +1,11 @@
 'use client';
 import { useState } from 'react';
 import fetchData from './lib/utils/fetchData';
+import getPage from './lib/utils/getPage';
 import { processBlocks } from './lib/utils/processBlocks';
 import Head from 'next/head';
 import type { Block } from './lib/notion/types';
+import type { BlockObjectResponse, PageObjectResponse } from '@notionhq/client/build/src/api-endpoints';
 import TexCode from './components/TexCode';
 import ProgressBar from './components/ProgressBar';
 import { Preliminar } from './lib/constants/preliminar';
@@ -15,7 +17,8 @@ import { postprocessTex } from './lib/utils/postProcess';
 export default function Home() {
   const [pageId, setPageId] = useState('');
   const [notionToken, setNotionToken] = useState('');
-  const [data, setData] = useState<unknown[] | null>(null);
+  const [data, setData] = useState<BlockObjectResponse[] | null>(null);
+  const [pageInfo, setPageInfo] = useState<PageObjectResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [msgOutput, setOutput] = useState<string | null>(null);
   const [texOutput, setTeXOutput] = useState<string | null>(null);
@@ -28,6 +31,27 @@ export default function Home() {
       setData(null);
       const result = await fetchData(pageId, notionToken, setError);
       setData(result);
+    } catch (err: unknown) {
+      let errorMsg = 'Error desconegut';
+      if (err instanceof Error) errorMsg = err.message;
+      console.error('Error inesperat:', errorMsg);
+      setError(errorMsg);
+    }
+  };
+
+  const getPageHandler = async () => {
+    try {
+      setError(null);
+      setPageInfo(null);
+      const pageResult = await getPage(pageId, notionToken, setError);
+      
+      // Check if access was denied for the main page (this should be an error for the user)
+      if ('accessDenied' in pageResult && pageResult.accessDenied) {
+        setError('Page not accessible by integration. Make sure the page is shared with your integration.');
+        return;
+      }
+      
+      setPageInfo(pageResult as PageObjectResponse);
     } catch (err: unknown) {
       let errorMsg = 'Error desconegut';
       if (err instanceof Error) errorMsg = err.message;
@@ -123,6 +147,9 @@ export default function Home() {
       <button className="bg-green-600 mt-6 text-white py-3 px-5 rounded-lg font-medium shadow hover:bg-green-500 w-full transition" onClick={fetchDataHandler}>
         Obtenir blocs
       </button>
+      <button className="bg-green-600 mt-4 text-white py-3 px-5 rounded-lg font-medium shadow hover:bg-green-500 w-full transition" onClick={getPageHandler}>
+        Obtenir informació de la pàgina
+      </button>
       <button className="bg-green-600 mt-4 text-white py-3 px-5 rounded-lg font-medium shadow hover:bg-green-500 w-full transition" onClick={generateTeX}>
         Generar codi TeX
       </button>
@@ -131,7 +158,7 @@ export default function Home() {
       {error && (
         <>
           <p className="mt-10 font-bold text-gray-800">Error</p>
-          <pre className="text-red-600 mt-2 whitespace-pre-wrap">{JSON.stringify({ error }, null, 2)}</pre>
+          <pre className="text-red-600 mt-2 whitespace-pre-wrap">{error}</pre>
         </>
       )}
 
@@ -166,9 +193,17 @@ export default function Home() {
       )}
       {data && (
         <details open className="mt-10 mb-4">
-          <summary className="font-bold text-gray-800 cursor-pointer">JSON Data</summary>
+          <summary className="font-bold text-gray-800 cursor-pointer">JSON Data (Children)</summary>
           <div className="mt-2">
             <JSONCode code={JSON.stringify(data, null, 2)} />
+          </div>
+        </details>
+      )}
+      {pageInfo && (
+        <details open className="mt-10 mb-4">
+          <summary className="font-bold text-gray-800 cursor-pointer">JSON Data (Page Info)</summary>
+          <div className="mt-2">
+            <JSONCode code={JSON.stringify(pageInfo, null, 2)} />
           </div>
         </details>
       )}
