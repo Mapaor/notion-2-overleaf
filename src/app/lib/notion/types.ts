@@ -118,3 +118,17 @@ export type TableRow = Block & {
 
 // Cell type: array of RichText (each cell is an array of RichText objects)
 export type Cell = RichText;
+
+// Column list block type
+export type ColumnList = Block & {
+    type: 'column_list';
+    column_list: Record<string, never>; // Empty object
+};
+
+// Column block type
+export type Column = Block & {
+    type: 'column';
+    column: {
+        width_ratio: number;
+    };
+};

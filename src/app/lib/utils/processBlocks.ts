@@ -1,4 +1,4 @@
-import { Block, RichText, ImageBlock, EquationBlock, Table, TableRow, Cell, Chunk, Mention } from '../notion/types';
+import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column } from '../notion/types';
 import fetchData from './fetchData';
 import { supportedMintedLanguages } from '../constants/codeLanguages';
 
@@ -66,6 +66,8 @@ const processables = [
     'file',
     'child_page',
     'code',
+    'column_list',
+    'column'
 ];
 
 function processParagraph(block: Block): string {
@@ -315,6 +317,66 @@ function processCode(block: Block): string {
     return `\\begin{code}{${language}}\n${content}\n\\end{code}\n` + (caption ? `\\codeCaption{${caption}}` : '');
 }
 
+async function processColumnList(
+    block: ColumnList,
+    notionToken: string,
+    pageId: string,
+    level: number,
+    setError?: unknown
+): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
+    console.log("Processing column_list block:", block.id);
+    let columns: Column[] = [];
+    let numBlocsProcessats = 0;
+    let msgErrorOutput: string | null = null;
+    let allColumnContent = '';
+
+    try {
+        // Fetch columns (children of column_list)
+        const children = await fetchData(block.id, notionToken, setError);
+        if (children && Array.isArray(children)) {
+            columns = (children as Block[]).filter((b) => b.type === 'column') as Column[];
+        }
+    } catch {
+        return { tex: '% Error fetching columns', numBlocsProcessats: 0, msgErrorOutput: 'Error fetching columns' };
+    }
+
+    if (!columns.length) {
+        return { tex: '', numBlocsProcessats: 0, msgErrorOutput: null };
+    }
+
+    // Process each column sequentially, ignoring column structure
+    for (const column of columns) {
+        try {
+            // Fetch the blocks inside this column
+            const columnBlocks = await fetchData(column.id, notionToken, setError);
+            if (columnBlocks && columnBlocks.length > 0) {
+                // Process the blocks inside the column recursively
+                const columnResult = await processBlocks(
+                    columnBlocks as Block[],
+                    notionToken,
+                    pageId,
+                    level + 1,
+                    column.id,
+                    setError
+                );
+                // Append all the TeX content from this column
+                allColumnContent += columnResult.texBlocks.map(b => b.tex).join('\n');
+                if (allColumnContent && !allColumnContent.endsWith('\n')) {
+                    allColumnContent += '\n';
+                }
+                numBlocsProcessats += columnResult.numBlocsProcessats;
+                if (columnResult.msgErrorOutput) {
+                    msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + columnResult.msgErrorOutput;
+                }
+            }
+        } catch {
+            msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + "Error processing column blocks.";
+        }
+    }
+
+    return { tex: allColumnContent.trim(), numBlocsProcessats, msgErrorOutput };
+}
+
 // Main function
 
 export async function processBlocks(
@@ -350,6 +412,7 @@ export async function processBlocks(
             let tex = '';
             let isListItem = false;
             let listItemResult: { tex: string; numBlocsProcessats: number; msgErrorOutput: string | null } | null = null;
+            let columnListResult: { tex: string; numBlocsProcessats: number; msgErrorOutput: string | null } | null = null;
 
             switch (block.type) {
                 case 'paragraph':
@@ -391,6 +454,10 @@ export async function processBlocks(
                 case 'code':
                     tex = processCode(block);
                     break;
+                case 'column_list':
+                    columnListResult = await processColumnList(block as ColumnList, notionToken, pageId, level, setError);
+                    tex = columnListResult.tex;
+                    break;
             }
 
             if (tex) {
@@ -401,6 +468,13 @@ export async function processBlocks(
                     if (listItemResult.msgErrorOutput) {
                         msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + listItemResult.msgErrorOutput;
                     }
+                } else if (block.type === 'column_list' && columnListResult) {
+                    // For column lists, handle specially since they process multiple blocks
+                    texBlocks.push({ id: block.id, tex });
+                    numBlocsProcessats += columnListResult.numBlocsProcessats;
+                    if (columnListResult.msgErrorOutput) {
+                        msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + columnListResult.msgErrorOutput;
+                    }
                 } else {
                     // For non-list items, push and increment counter
                     texBlocks.push({ id: block.id, tex });
@@ -409,7 +483,8 @@ export async function processBlocks(
             }
 
             // For idented paragraphs or toggle headings we also process the children but with no hierarchy
-            if (block.has_children && !isListItem && block.type !== 'toggle' && block.type !== 'table') {
+            // Skip children processing for column_list since it's already handled in processColumnList
+            if (block.has_children && !isListItem && block.type !== 'toggle' && block.type !== 'table' && block.type !== 'column_list') {
                 try {
                     const children = await fetchData(block.id, notionToken, setError);
                     if (children && children.length > 0) {
