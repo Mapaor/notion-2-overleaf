@@ -35,7 +35,7 @@ async function getPageInfo(pageId: string, notionToken: string): Promise<{ title
         
         // Check if access was denied
         if ('accessDenied' in pageResult && pageResult.accessDenied) {
-            const fallback = { title: 'Page not accessible by the integration', icon: '\\faFileTextO' };
+            const fallback = { title: '\\notRendered{Page not accessible by the integration}', icon: '\\faFileTextO' };
             pageInfoCache.set(pageId, fallback);
             return fallback;
         }
