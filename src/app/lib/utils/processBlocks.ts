@@ -90,7 +90,8 @@ const processables = [
     'video',
     'audio',
     'child_database',
-    'link_preview'
+    'link_preview',
+    'breadcrumb'
 ];
 
 function processParagraph(block: Block): string {
@@ -490,6 +491,10 @@ function processLinkPreview(block: LinkPreview, pageId: string): string {
     return `[\\notRendered{Link Preview}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
 }
 
+function processBreadcrumb(block: Block): string {
+    return '[\\notRendered{Breadcrumbs}] \\par'
+}
+
 // Main function
 
 export async function processBlocks(
@@ -582,12 +587,19 @@ export async function processBlocks(
                     break;
                 case 'video':
                     tex = processVideo(block as Video, pageId);
+                    break;
                 case 'audio':
                     tex = processAudio(block as Audio, pageId);
+                    break;
                 case 'child_database':
                     tex = processChildDatabase(block, pageId);
+                    break;
                 case 'link_preview':
                     tex = processLinkPreview(block as LinkPreview, pageId)
+                    break;
+                case 'breadcrumb':
+                    tex = processBreadcrumb(block);
+                    break;
             }
 
             if (tex) {
