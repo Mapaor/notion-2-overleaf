@@ -1,4 +1,6 @@
 import { textcompUnicodeToMacro } from "../constants/textcomp";
+import emojiRegex from 'emoji-regex';
+
 
 export function postprocessTex(inputTex: string): [string, boolean] {
     const mergedTex: string = mergeConsecutiveLists(inputTex);
@@ -81,16 +83,12 @@ function mergeConsecutiveLists(text: string): string {
 }
 
 function convertEmojis(text: string): string {
-  // Replace all emoji characters with their Unicode codepoint in \emoji{xxxx} format
-  // This regex matches most emoji codepoints, including surrogate pairs
-  // For more robust emoji detection, consider using an emoji library
-  return text.replace(/([\p{Emoji_Presentation}\p{Emoji}\u200d]+)/gu, (match) => {
+  const regex = emojiRegex();
+  return text.replace(regex, (match) => {
     // Remove variation selectors (e.g., \ufe0f)
     const cleaned = match.replace(/\ufe0f/g, '');
-    // Convert each codepoint to hex, join with '-' for multi-part emojis
     const codepoints = Array.from(cleaned).map(c => c.codePointAt(0)?.toString(16)).filter(Boolean);
     if (codepoints.length === 0) return match;
     return `\\emoji{${codepoints.join('-')}}`;
   });
 }
-
