@@ -61,6 +61,7 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
   boxsep=0pt,
   listing only
 }
+\\let\\originaltexttt\\texttt
 \\renewcommand{\\texttt}[1]{%
   \\begingroup
   \\sethlcolor{grisclar}%
@@ -114,13 +115,19 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 ]{fancyquote}
 % PER UTILITZAR CARÀCTERS UNICODE
 \\usepackage{pifont}
-% PER AVISAR DE CARÀCTERS UNICODE ESTRANYS
-\\newcommand{\\notRendered}[1]{%
-  \\begingroup
-  \\sethlcolor{yellow}%
-  \\hl{{\\color{red}\\ttfamily\\small #1}}%
-  \\endgroup
-}
+% PER AVISAR D'ELEMENTS QUE NO S'HAN PROCESSAT
+\\tcbset{highlight style/.style={
+  colback=yellow,
+  coltext=red,
+  boxrule=0pt,
+  sharp corners,
+  enhanced,
+  frame hidden,
+  boxsep=0pt,
+  left=2pt, right=2pt, top=0pt, bottom=0pt,
+  fontupper=\\ttfamily\\small,
+}}
+\\newtcbox{\\notRendered}{on line, highlight style}
 % EXTRA: MARCA D'AIGUA (OPCIONAL)
 \\usepackage{transparent}
 \\usepackage{eso-pic}

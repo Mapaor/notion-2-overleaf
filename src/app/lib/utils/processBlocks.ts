@@ -1,4 +1,4 @@
-import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark } from '../notion/types';
+import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed } from '../notion/types';
 import fetchData from './fetchData';
 import { supportedMintedLanguages } from '../constants/codeLanguages';
 
@@ -76,7 +76,8 @@ const processables = [
     'code',
     'column_list',
     'column',
-    'bookmark'
+    'bookmark',
+    'embed'
 ];
 
 function processParagraph(block: Block): string {
@@ -392,6 +393,16 @@ function processBookmark(block: Bookmark): string {
     return `\\href{${url}}{${displayUrl}}\\par`;
 }
 
+function processEmbed(block: Embed): string {
+    // Handles Notion embed blocks, e.g. { embed: { url: string, caption: [] } }
+    const url = block.embed?.url || '';
+    if (!url) return '';
+    // Remove protocol for display
+    let displayUrl = url.replace(/^https?:\/\//, '');
+    if (displayUrl.endsWith('/')) displayUrl = displayUrl.slice(0, -1);
+    return `[\\notRendered{Embed block}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
+}
+
 // Main function
 
 export async function processBlocks(
@@ -475,6 +486,9 @@ export async function processBlocks(
                     break;
                 case 'bookmark':
                     tex =  processBookmark(block as Bookmark);
+                    break;
+                case 'embed':
+                    tex = processEmbed(block as Embed);
                     break;
             }
 

@@ -1,3 +1,11 @@
+// Embed block type
+export type Embed = Block & {
+    type: 'embed';
+    embed: {
+        url: string;
+        caption?: RichText[];
+    };
+};
 // Bookmark block type
 export type Bookmark = Block & {
     type: 'bookmark';
