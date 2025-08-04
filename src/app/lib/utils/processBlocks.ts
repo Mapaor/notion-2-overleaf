@@ -80,7 +80,8 @@ const processables = [
     'embed',
     'pdf',
     'video',
-    'audio'
+    'audio',
+    'child_database'
 ];
 
 function processParagraph(block: Block): string {
@@ -429,7 +430,7 @@ function processPDF(block: PDF, pageId: string): string {
     return message;
 }
 
-function processVideo(block: Video, pageId: string): string{
+function processVideo(block: Video, pageId: string): string {
     let url = '';
     if (block.video.type === 'external') {
         url = block.video.external.url;
@@ -445,7 +446,7 @@ function processVideo(block: Video, pageId: string): string{
     return message;
 }
 
-function processAudio(block: Audio, pageId: string): string{
+function processAudio(block: Audio, pageId: string): string {
     let url = '';
     if (block.audio.type === 'external') {
         url = block.audio.external.url;
@@ -458,6 +459,16 @@ function processAudio(block: Audio, pageId: string): string{
     displayUrl = escapeLatex(displayUrl);
     if (displayUrl.endsWith('/')) displayUrl = displayUrl.slice(0, -1);
     const message = `[\\notRendered{Embed Audio}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
+    return message;
+}
+
+function processChildDatabase(block: Block, pageId: string): string {
+    const blockId = (block.id || '').replace(/-/g, '');
+    const url = `https://notion.so/${pageId}#${blockId}`;
+    let displayUrl = url.replace(/^https?:\/\//, '');
+    displayUrl = escapeLatex(displayUrl);
+    if (displayUrl.endsWith('/')) displayUrl = displayUrl.slice(0, -1);
+    const message = `[\\notRendered{Inline Database}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
     return message;
 }
 
@@ -555,6 +566,8 @@ export async function processBlocks(
                     tex = processVideo(block as Video, pageId);
                 case 'audio':
                     tex = processAudio(block as Audio, pageId);
+                case 'child_database':
+                    tex = processChildDatabase(block, pageId);
             }
 
             if (tex) {
