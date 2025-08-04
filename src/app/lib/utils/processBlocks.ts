@@ -1,4 +1,4 @@
-import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed } from '../notion/types';
+import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF } from '../notion/types';
 import fetchData from './fetchData';
 import { supportedMintedLanguages } from '../constants/codeLanguages';
 
@@ -77,7 +77,8 @@ const processables = [
     'column_list',
     'column',
     'bookmark',
-    'embed'
+    'embed',
+    'pdf'
 ];
 
 function processParagraph(block: Block): string {
@@ -303,7 +304,9 @@ function processFile(block: Block, pageId: string): string {
     const blockId = (block.id || '').replace(/-/g, '');
     // pageId is already without dashes
     const icon = isPdf ? '\\faFilePdfO' : '\\faFile';
-    return `\\href{https://notion.so/${pageId}#${blockId}}{${icon} \\quad ${name}} \\par`;
+    const url = `https://notion.so/${pageId}#${blockId}`
+    const displayUrl = `${icon} \\quad ${name}`
+    return `\\href{${url}}{${displayUrl}}} \\par`;
 }
 
 function processQuote(block: Block): string {
@@ -389,7 +392,8 @@ async function processColumnList(
 
 function processBookmark(block: Bookmark): string {
     const url = block.bookmark?.url || '';
-    const displayUrl = url.endsWith('/') ? url.slice(0, -1) : url;
+    let displayUrl = url.endsWith('/') ? url.slice(0, -1) : url;
+    displayUrl = escapeLatex(displayUrl);
     return `\\href{${url}}{${displayUrl}}\\par`;
 }
 
@@ -399,8 +403,30 @@ function processEmbed(block: Embed): string {
     if (!url) return '';
     // Remove protocol for display
     let displayUrl = url.replace(/^https?:\/\//, '');
+    displayUrl = escapeLatex(displayUrl);
     if (displayUrl.endsWith('/')) displayUrl = displayUrl.slice(0, -1);
     return `[\\notRendered{Embed block}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
+}
+
+function processPDF(block: PDF, pageId: string): string {
+    // If PDF is external --> url = external.url 
+    // If PDF is Notion internal --> url = https://notion.so/${pageId}#${blockId}
+
+    let url = '';
+    if (block.pdf.type === 'external') {
+        url = block.pdf.external.url;
+    } else if (block.pdf.type === 'file') {
+        // Notion internal: link to the Notion page and block
+        console.log("FILE BLOCK ID: ", block.id)
+        const blockId = (block.id || '').replace(/-/g, '');
+        console.log("FILE BLOCK ID PROCESSED: ", blockId)
+        url = `https://notion.so/${pageId}#${blockId}`;
+    } else return '';
+    let displayUrl = url.replace(/^https?:\/\//, '');
+    displayUrl = escapeLatex(displayUrl);
+    if (displayUrl.endsWith('/')) displayUrl = displayUrl.slice(0, -1);
+    const message = `[\\notRendered{Embed PDF}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
+    return message;
 }
 
 // Main function
@@ -489,6 +515,9 @@ export async function processBlocks(
                     break;
                 case 'embed':
                     tex = processEmbed(block as Embed);
+                    break;
+                case 'pdf':
+                    tex = processPDF(block as PDF, pageId);
                     break;
             }
 

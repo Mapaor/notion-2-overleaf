@@ -1,3 +1,21 @@
+// PDF block type (discriminated union like Mention)
+export type PDF =
+  | (Block & {
+      type: 'pdf';
+      pdf: {
+        type: 'file';
+        file: NotionFile;
+        caption: RichText[];
+      };
+    })
+  | (Block & {
+      type: 'pdf';
+      pdf: {
+        type: 'external';
+        external: NotionExternal;
+        caption: RichText[];
+      };
+    });
 // Embed block type
 export type Embed = Block & {
     type: 'embed';
