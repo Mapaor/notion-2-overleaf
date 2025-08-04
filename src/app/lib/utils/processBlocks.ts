@@ -1,4 +1,4 @@
-import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column } from '../notion/types';
+import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark } from '../notion/types';
 import fetchData from './fetchData';
 import { supportedMintedLanguages } from '../constants/codeLanguages';
 
@@ -67,7 +67,8 @@ const processables = [
     'child_page',
     'code',
     'column_list',
-    'column'
+    'column',
+    'bookmark'
 ];
 
 function processParagraph(block: Block): string {
@@ -377,6 +378,12 @@ async function processColumnList(
     return { tex: allColumnContent.trim(), numBlocsProcessats, msgErrorOutput };
 }
 
+function processBookmark(block: Bookmark): string {
+    const url = block.bookmark?.url || '';
+    const displayUrl = url.endsWith('/') ? url.slice(0, -1) : url;
+    return `\\href{${url}}{${displayUrl}}\\par`;
+}
+
 // Main function
 
 export async function processBlocks(
@@ -457,6 +464,9 @@ export async function processBlocks(
                 case 'column_list':
                     columnListResult = await processColumnList(block as ColumnList, notionToken, pageId, level, setError);
                     tex = columnListResult.tex;
+                    break;
+                case 'bookmark':
+                    tex =  processBookmark(block as Bookmark);
                     break;
             }
 

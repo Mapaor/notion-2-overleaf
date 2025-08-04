@@ -1,3 +1,11 @@
+// Bookmark block type
+export type Bookmark = Block & {
+    type: 'bookmark';
+    bookmark: {
+        url: string;
+        caption?: RichText[];
+    };
+};
 
 // Tipus Mention segons l'estructura real de la Notion API
 export type Mention = {
