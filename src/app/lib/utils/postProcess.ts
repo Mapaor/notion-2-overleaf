@@ -10,13 +10,18 @@ export function postprocessTex(inputTex: string): [string, boolean] {
 
 function convertUnicode(text: string): [string, boolean] {
   let hasWeirdChars = false;
+  // Regex for common accented Latin characters (including Latin-1 Supplement and Latin Extended-A)
+  const commonAccentsRegex = /[\u00C0-\u017F]/;
   const result = text.replace(/[^\x00-\x7F]/g, (char) => {
     const hexCode = char.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0");
-    if (hexCode && textcompUnicodeToMacro[hexCode]) {
+    if (commonAccentsRegex.test(char)) {
+      // Ignore common accented Latin characters (í, ü, etc.)
+      return char;
+    } else if (hexCode && textcompUnicodeToMacro[hexCode]) {
       return textcompUnicodeToMacro[hexCode];
-    } else{
-    hasWeirdChars = true;
-    return '\\notRendered{U+' + hexCode + '}';
+    } else {
+      hasWeirdChars = true;
+      return '\\notRendered{U+' + hexCode + '}';
     }
   });
   return [result, hasWeirdChars];
@@ -69,6 +74,7 @@ function mergeConsecutiveLists(text: string): string {
   out = flattenEnv('enumerate', out);
   out = mergeEnv('itemize', out);
   out = mergeEnv('enumerate', out);
+  out = mergeEnv('todolist', out);
   out = removeEmptyLines(out);
 
   return out;

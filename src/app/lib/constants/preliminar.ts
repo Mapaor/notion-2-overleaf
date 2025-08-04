@@ -89,6 +89,12 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 % EMOJIS
 \\usepackage{twemojis}
 \\let\\emoji\\texttwemoji
+% TODO LISTS
+\\newlist{todolist}{itemize}{3}
+\\setlist[todolist]{label=$\\square$}
+\\newcommand{\\cmark}{\\ding{51}}%
+\\newcommand{\\done}{\\rlap{$\\square$}{\\raisebox{2pt}{\\large\\hspace{1pt}\\cmark}}%
+\\hspace{-2.5pt}}
 % CITES ESTILITZADES
 \\usepackage[autostyle,babel]{csquotes}
 \\newmdenv[
@@ -106,6 +112,8 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
   innertopmargin=10pt,
   innerbottommargin=10pt,
 ]{fancyquote}
+% PER UTILITZAR CARÀCTERS UNICODE
+\\usepackage{pifont}
 % PER AVISAR DE CARÀCTERS UNICODE ESTRANYS
 \\newcommand{\\notRendered}[1]{%
   \\begingroup

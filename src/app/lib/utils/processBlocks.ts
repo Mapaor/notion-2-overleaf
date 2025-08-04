@@ -54,6 +54,7 @@ const processables = [
     'paragraph',
     'bulleted_list_item',
     'numbered_list_item',
+    'to_do',
     'heading_1',
     'heading_2',
     'heading_3',
@@ -66,22 +67,6 @@ const processables = [
     'child_page',
     'code',
 ];
-
-function processCode(block: Block): string {
-    // block.code.language, block.code.rich_text, block.code.caption
-    const codeBlock = block as Block & { code: { language?: string; rich_text?: RichText[]; caption?: RichText[] } };
-    let language = codeBlock.code?.language || '';
-    if (!supportedMintedLanguages.includes(language)) {
-        language = 'text';
-    }
-    // Join all rich_text plain_texts for code content
-    const content = (codeBlock.code?.rich_text || [])
-        .map(rt => rt.plain_text || '')
-        .join('');
-    // Use processChunks for caption to support links and styles
-    const caption = processChunks(codeBlock.code?.caption || []);
-    return `\\begin{code}{${language}}\n${content}\n\\end{code}\n` + (caption ? `\\codeCaption{${caption}}` : '');
-}
 
 function processParagraph(block: Block): string {
     const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
@@ -145,7 +130,16 @@ async function processListItem(
     level: number,
     setError?: unknown
 ): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
-    const content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    let content = '';
+    if (block.type === 'to_do' && block.to_do) {
+        content = processChunks((block.to_do as { rich_text: RichText[] }).rich_text || []);
+    } else if (block.type === 'bulleted_list_item' && block.bulleted_list_item) {
+        content = processChunks((block.bulleted_list_item as { rich_text: RichText[] }).rich_text || []);
+    } else if (block.type === 'numbered_list_item' && block.numbered_list_item) {
+        content = processChunks((block.numbered_list_item as { rich_text: RichText[] }).rich_text || []);
+    } else {
+        content = processChunks((block[block.type] as { rich_text?: RichText[] })?.rich_text || []);
+    }
     const { childrenTeX, numBlocsProcessats, msgErrorOutput } = await processListItemChildren(
         block,
         notionToken,
@@ -154,9 +148,26 @@ async function processListItem(
         setError
     );
 
-    const listEnv = block.type === 'bulleted_list_item' ? 'itemize' : 'enumerate';
-    const tex = `\\begin{${listEnv}}\n\\item ${content}${childrenTeX}\n\\end{${listEnv}}`;
-
+    let listEnv: string = '';
+    let tex: string = ``;
+    let todoOptParam = '';
+    switch (block.type) {
+        case 'bulleted_list_item':
+            listEnv = 'itemize';
+            tex = `\\begin{${listEnv}}\n\\item ${content}${childrenTeX}\n\\end{${listEnv}}`;
+            break;
+        case 'numbered_list_item':
+            listEnv = 'enumerate';
+            tex = `\\begin{${listEnv}}\n\\item ${content}${childrenTeX}\n\\end{${listEnv}}`;
+            break;
+        case 'to_do':
+            listEnv = 'todolist';
+            if (block.to_do && (block.to_do as { checked?: boolean }).checked === true) todoOptParam = '[\\done]';
+            tex = `\\begin{${listEnv}}\n\\item${todoOptParam} ${content}${childrenTeX}\n\\end{${listEnv}}`;
+            break;
+        default:
+            tex = '';
+    }
     return { tex, numBlocsProcessats: numBlocsProcessats + 1, msgErrorOutput };
 }
 
@@ -183,7 +194,7 @@ async function processListItemChildren(
                     block.id,
                     setError
                 );
-                childrenTeX = childResult.texBlocks.map(b => '\n' + b.tex).join('');
+                childrenTeX = childResult.texBlocks.map((b: { tex: string }) => '\n' + b.tex).join('');
                 numBlocsProcessats = childResult.numBlocsProcessats;
                 msgErrorOutput = childResult.msgErrorOutput;
             }
@@ -288,6 +299,22 @@ function processQuote(block: Block): string {
     return `\\begin{fancyquote}\n${content}\n\\end{fancyquote}`;
 }
 
+function processCode(block: Block): string {
+    // block.code.language, block.code.rich_text, block.code.caption
+    const codeBlock = block as Block & { code: { language?: string; rich_text?: RichText[]; caption?: RichText[] } };
+    let language = codeBlock.code?.language || '';
+    if (!supportedMintedLanguages.includes(language)) {
+        language = 'text';
+    }
+    // Join all rich_text plain_texts for code content
+    const content = (codeBlock.code?.rich_text || [])
+        .map(rt => rt.plain_text || '')
+        .join('');
+    // Use processChunks for caption to support links and styles
+    const caption = processChunks(codeBlock.code?.caption || []);
+    return `\\begin{code}{${language}}\n${content}\n\\end{code}\n` + (caption ? `\\codeCaption{${caption}}` : '');
+}
+
 // Main function
 
 export async function processBlocks(
@@ -335,6 +362,7 @@ export async function processBlocks(
                     break;
                 case 'bulleted_list_item':
                 case 'numbered_list_item':
+                case 'to_do':
                     isListItem = true;
                     listItemResult = await processListItem(block, notionToken, pageId, level, setError);
                     tex = listItemResult.tex;
