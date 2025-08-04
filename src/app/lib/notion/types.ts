@@ -93,6 +93,14 @@ export type Mention =
             link_provider: string;
             thumbnail_url: string;
         };
+    }
+    | {
+        type: 'date',
+        date: {
+            start: string,
+            end: string,
+            time_zone: null
+        }
     };
 
 // Tipus Chunk segons l'estructura real de la Notion API

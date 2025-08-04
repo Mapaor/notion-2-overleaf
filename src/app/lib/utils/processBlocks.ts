@@ -47,10 +47,18 @@ function processChunks(rich_text: Chunk[]): string {
                 const name = escapeLatex(chunk.plain_text || 'Untitled');
                 return `~\\href{https://notion.so/${pageId}}{\\faFileTextO \\, ${name}}`;
             } else if (chunk.mention?.type === 'link_mention'){
-                const title = chunk.mention.link_mention.title
-                const href = chunk.mention.link_mention.href
+                const title = chunk.mention.link_mention.title;
+                const href = chunk.mention.link_mention.href;
                 return `\\href{${href}}{${title}}`;
-            } else{
+            } else if(chunk.mention?.type === 'date'){
+                let datePlainText: string = ''
+                if (chunk.mention.date.end){
+                    datePlainText = `\\notRendered{${chunk.mention.date.start} $\\rightarrow$ ${chunk.mention.date.end}}`;
+                } else {
+                    datePlainText = `\\notRendered{${chunk.mention.date.start}}`
+                }
+                return datePlainText;
+            } else {
                 return '';
             }
         }
