@@ -1,4 +1,4 @@
-import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF, Video } from '../notion/types';
+import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF, Video, Audio } from '../notion/types';
 import fetchData from './fetchData';
 import { supportedMintedLanguages } from '../constants/codeLanguages';
 
@@ -79,7 +79,8 @@ const processables = [
     'bookmark',
     'embed',
     'pdf',
-    'video'
+    'video',
+    'audio'
 ];
 
 function processParagraph(block: Block): string {
@@ -444,6 +445,22 @@ function processVideo(block: Video, pageId: string): string{
     return message;
 }
 
+function processAudio(block: Audio, pageId: string): string{
+    let url = '';
+    if (block.audio.type === 'external') {
+        url = block.audio.external.url;
+    } else if (block.audio.type === 'file') {
+        // Notion internal: link to the Notion page and block
+        const blockId = (block.id || '').replace(/-/g, '');
+        url = `https://notion.so/${pageId}#${blockId}`;
+    } else return '';
+    let displayUrl = url.replace(/^https?:\/\//, '');
+    displayUrl = escapeLatex(displayUrl);
+    if (displayUrl.endsWith('/')) displayUrl = displayUrl.slice(0, -1);
+    const message = `[\\notRendered{Embed Audio}] $\\rightarrow$ \\href{${url}}{${displayUrl}}\\par`;
+    return message;
+}
+
 // Main function
 
 export async function processBlocks(
@@ -536,6 +553,8 @@ export async function processBlocks(
                     break;
                 case 'video':
                     tex = processVideo(block as Video, pageId);
+                case 'audio':
+                    tex = processAudio(block as Audio, pageId);
             }
 
             if (tex) {
