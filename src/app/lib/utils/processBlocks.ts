@@ -1,4 +1,4 @@
-import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF, Video, Audio, LinkPreview } from '../notion/types';
+import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF, Video, Audio, LinkPreview, SyncedBlock } from '../notion/types';
 import fetchData from './fetchData';
 import { supportedMintedLanguages } from '../constants/codeLanguages';
 
@@ -91,7 +91,8 @@ const processables = [
     'audio',
     'child_database',
     'link_preview',
-    'breadcrumb'
+    'breadcrumb',
+    'synced_block'
 ];
 
 function processParagraph(block: Block): string {
@@ -343,66 +344,6 @@ function processCode(block: Block): string {
     return `\\begin{code}{${language}}\n${content}\n\\end{code}\n` + (caption ? `\\codeCaption{${caption}}` : '');
 }
 
-async function processColumnList(
-    block: ColumnList,
-    notionToken: string,
-    pageId: string,
-    level: number,
-    setError?: unknown
-): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
-    console.log("Processing column_list block:", block.id);
-    let columns: Column[] = [];
-    let numBlocsProcessats = 0;
-    let msgErrorOutput: string | null = null;
-    let allColumnContent = '';
-
-    try {
-        // Fetch columns (children of column_list)
-        const children = await fetchData(block.id, notionToken, setError);
-        if (children && Array.isArray(children)) {
-            columns = (children as Block[]).filter((b) => b.type === 'column') as Column[];
-        }
-    } catch {
-        return { tex: '% Error fetching columns', numBlocsProcessats: 0, msgErrorOutput: 'Error fetching columns' };
-    }
-
-    if (!columns.length) {
-        return { tex: '', numBlocsProcessats: 0, msgErrorOutput: null };
-    }
-
-    // Process each column sequentially, ignoring column structure
-    for (const column of columns) {
-        try {
-            // Fetch the blocks inside this column
-            const columnBlocks = await fetchData(column.id, notionToken, setError);
-            if (columnBlocks && columnBlocks.length > 0) {
-                // Process the blocks inside the column recursively
-                const columnResult = await processBlocks(
-                    columnBlocks as Block[],
-                    notionToken,
-                    pageId,
-                    level + 1,
-                    column.id,
-                    setError
-                );
-                // Append all the TeX content from this column
-                allColumnContent += columnResult.texBlocks.map(b => b.tex).join('\n');
-                if (allColumnContent && !allColumnContent.endsWith('\n')) {
-                    allColumnContent += '\n';
-                }
-                numBlocsProcessats += columnResult.numBlocsProcessats;
-                if (columnResult.msgErrorOutput) {
-                    msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + columnResult.msgErrorOutput;
-                }
-            }
-        } catch {
-            msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + "Error processing column blocks.";
-        }
-    }
-
-    return { tex: allColumnContent.trim(), numBlocsProcessats, msgErrorOutput };
-}
-
 function processBookmark(block: Bookmark): string {
     const url = block.bookmark?.url || '';
     let displayUrl = url.endsWith('/') ? url.slice(0, -1) : url;
@@ -495,6 +436,102 @@ function processBreadcrumb(block: Block): string {
     return '[\\notRendered{Breadcrumbs}] \\par'
 }
 
+async function processColumnList(
+    block: ColumnList,
+    notionToken: string,
+    pageId: string,
+    level: number,
+    setError?: unknown
+): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
+    console.log("Processing column_list block:", block.id);
+    let columns: Column[] = [];
+    let numBlocsProcessats = 0;
+    let msgErrorOutput: string | null = null;
+    let allColumnContent = '';
+
+    try {
+        // Fetch columns (children of column_list)
+        const children = await fetchData(block.id, notionToken, setError);
+        if (children && Array.isArray(children)) {
+            columns = (children as Block[]).filter((b) => b.type === 'column') as Column[];
+        }
+    } catch {
+        return { tex: '% Error fetching columns', numBlocsProcessats: 0, msgErrorOutput: 'Error fetching columns' };
+    }
+
+    if (!columns.length) {
+        return { tex: '', numBlocsProcessats: 0, msgErrorOutput: null };
+    }
+
+    // Process each column sequentially, ignoring column structure
+    for (const column of columns) {
+        try {
+            // Fetch the blocks inside this column
+            const columnBlocks = await fetchData(column.id, notionToken, setError);
+            if (columnBlocks && columnBlocks.length > 0) {
+                // Process the blocks inside the column recursively
+                const columnResult = await processBlocks(
+                    columnBlocks as Block[],
+                    notionToken,
+                    pageId,
+                    level + 1,
+                    column.id,
+                    setError
+                );
+                // Append all the TeX content from this column
+                allColumnContent += columnResult.texBlocks.map(b => b.tex).join('\n');
+                if (allColumnContent && !allColumnContent.endsWith('\n')) {
+                    allColumnContent += '\n';
+                }
+                numBlocsProcessats += columnResult.numBlocsProcessats;
+                if (columnResult.msgErrorOutput) {
+                    msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + columnResult.msgErrorOutput;
+                }
+            }
+        } catch {
+            msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + "Error processing column blocks.";
+        }
+    }
+
+    return { tex: allColumnContent.trim(), numBlocsProcessats, msgErrorOutput };
+}
+
+async function processSyncedBlock(
+    block: SyncedBlock,
+    notionToken: string,
+    pageId: string,
+    level: number,
+    setError?: unknown
+): Promise<{ tex: string; numBlocsProcessats: number; msgErrorOutput: string | null }> {
+    let numBlocsProcessats = 0;
+    let msgErrorOutput: string | null = null;
+    let childrenTeX = '';
+
+    try {
+        // For synced blocks, we always fetch the children from the current block
+        // regardless of whether it's original or synced from another block
+        const children = await fetchData(block.id, notionToken, setError);
+        if (children && children.length > 0) {
+            const childResult = await processBlocks(
+                children as Block[],
+                notionToken,
+                pageId,
+                level + 1,
+                block.id,
+                setError
+            );
+            childrenTeX = childResult.texBlocks.map(b => b.tex).join('\n');
+            numBlocsProcessats = childResult.numBlocsProcessats;
+            msgErrorOutput = childResult.msgErrorOutput;
+        }
+    } catch {
+        console.error("Error processant els children d'un synced block");
+        msgErrorOutput = "Error processing synced block children";
+    }
+
+    return { tex: childrenTeX, numBlocsProcessats, msgErrorOutput };
+}
+
 // Main function
 
 export async function processBlocks(
@@ -531,6 +568,7 @@ export async function processBlocks(
             let isListItem = false;
             let listItemResult: { tex: string; numBlocsProcessats: number; msgErrorOutput: string | null } | null = null;
             let columnListResult: { tex: string; numBlocsProcessats: number; msgErrorOutput: string | null } | null = null;
+            let syncedBlockResult: { tex: string; numBlocsProcessats: number; msgErrorOutput: string | null } | null = null;
 
             switch (block.type) {
                 case 'paragraph':
@@ -600,6 +638,10 @@ export async function processBlocks(
                 case 'breadcrumb':
                     tex = processBreadcrumb(block);
                     break;
+                case 'synced_block':
+                    syncedBlockResult = await processSyncedBlock(block as SyncedBlock, notionToken, pageId, level, setError)
+                    tex = syncedBlockResult.tex;
+                    break;
             }
 
             if (tex) {
@@ -617,6 +659,13 @@ export async function processBlocks(
                     if (columnListResult.msgErrorOutput) {
                         msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + columnListResult.msgErrorOutput;
                     }
+                } else if (block.type === 'synced_block' && syncedBlockResult) {
+                    // For synced blocks, handle specially since they process multiple blocks
+                    texBlocks.push({ id: block.id, tex });
+                    numBlocsProcessats += syncedBlockResult.numBlocsProcessats;
+                    if (syncedBlockResult.msgErrorOutput) {
+                        msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + syncedBlockResult.msgErrorOutput;
+                    }
                 } else {
                     // For non-list items, push and increment counter
                     texBlocks.push({ id: block.id, tex });
@@ -625,8 +674,8 @@ export async function processBlocks(
             }
 
             // For idented paragraphs or toggle headings we also process the children but with no hierarchy
-            // Skip children processing for column_list since it's already handled in processColumnList
-            if (block.has_children && !isListItem && block.type !== 'toggle' && block.type !== 'table' && block.type !== 'column_list') {
+            // Skip children processing for column_list and synced_block since they're already handled in their respective processors
+            if (block.has_children && !isListItem && block.type !== 'toggle' && block.type !== 'table' && block.type !== 'column_list' && block.type !== 'synced_block') {
                 try {
                     const children = await fetchData(block.id, notionToken, setError);
                     if (children && children.length > 0) {

@@ -56,6 +56,25 @@ export type Audio =
     });
 
 
+// Synced block type
+export type SyncedBlock =
+  | (Block & {
+      type: 'synced_block';
+      synced_block: {
+        synced_from: null;
+      };
+    })
+  | (Block & {
+      type: 'synced_block';
+      synced_block: {
+        synced_from: {
+          type: 'block_id';
+          block_id: string;
+        };
+      };
+    });
+
+
 // Embed block type
 export type Embed = Block & {
     type: 'embed';
