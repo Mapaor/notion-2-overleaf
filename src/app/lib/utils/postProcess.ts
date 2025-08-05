@@ -13,11 +13,12 @@ export function postprocessTex(inputTex: string): [string, boolean] {
 function convertUnicode(text: string): [string, boolean] {
   let hasWeirdChars = false;
   // Regex for common accented Latin characters (including Latin-1 Supplement and Latin Extended-A)
-  const commonAccentsRegex = /[\u00C0-\u017F]/;
+  // and common punctuation like right single quotation mark (U+2019)
+  const commonAccentsAndPunctRegex = /[\u00C0-\u017F\u2019]/;
   const result = text.replace(/[^\x00-\x7F]/g, (char) => {
     const hexCode = char.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0");
-    if (commonAccentsRegex.test(char)) {
-      // Ignore common accented Latin characters (í, ü, etc.)
+    if (commonAccentsAndPunctRegex.test(char)) {
+      // Ignore common accented Latin characters (í, ü, etc.) and right single quotation mark (’)
       return char;
     } else if (hexCode && textcompUnicodeToMacro[hexCode]) {
       return textcompUnicodeToMacro[hexCode];
