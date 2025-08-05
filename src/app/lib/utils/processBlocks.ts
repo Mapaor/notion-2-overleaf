@@ -731,7 +731,7 @@ function getCalloutTex(
             iconStr = `\\emoji{${emojiCode}}`;
         } else {
             // Use default icon for external icons
-            iconStr = '\\faFileO';
+            iconStr = '\\notRendered{\\faFileO}';
         }
     }
     

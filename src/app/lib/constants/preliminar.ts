@@ -99,10 +99,10 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
     right=2pt,top=6pt, bottom=6pt,arc=2mm,boxrule=1.4pt,%
     colback={#3!7},colframe=mytitlecol,colbacktitle=mytitlecol,%
     coltitle=white,drop shadow={opacity=0.2},%
-    fonttitle=\\bfseries\\large,enhanced jigsaw,%
+    fonttitle=\\large,enhanced jigsaw,%
     title={%
       \\ifblank{#1}{\\vphantom{\\emoji{1f4cc}}}{#1\\,\\,}%
-      \\ifblank{#2}{}{\\strut #2}%
+      \\ifblank{\\bfseries#2}{}{\\bfseries\\strut #2}%
       }
   ] #4
   \\end{tcolorbox}
