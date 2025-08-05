@@ -29,7 +29,7 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 \\usepackage{changepage}
 \\usepackage{caption}
 \\usepackage{subcaption}
-% PER CALLOUTS, CITES I REPLICAR ESTILS DE NOTION
+% PER REPLICAR ESTILS DE NOTION
 \\usepackage[dvipsnames]{xcolor}
 \\usepackage[most,breakable]{tcolorbox}
 \\usepackage[framemethod=TikZ]{mdframed}
@@ -71,6 +71,42 @@ export const Preliminar = `\\documentclass[a4paper,11pt]{article}
 \\newcommand{\\codeCaption}[1]{\\\par%
   {\\small\\textcolor{gris}{#1}}%
 \\par}
+% PER CALLOUTS
+\\tcbuselibrary{skins,breakable}
+\\usepackage{etoolbox, xparse, expl3}
+\\ExplSyntaxOn
+\\NewExpandableDocumentCommand{\\gettitlecolor}{m}
+{\\str_case_e:nnF{#1}{
+    {yellow}{yellow!88!black}
+    {green}{green!75!black}
+    {orange}{orange!110!black}
+    {blue}{blue!120!black}
+    {red}{red!85!black}
+    {gray}{gray!140!black}
+    {purple}{purple!190!black}
+    {pink}{pink!100!black}
+    {brown}{brown!95!black}
+}{#1!90!black}}
+\\ExplSyntaxOff
+\\NewDocumentEnvironment{callout}{%
+  O{}     % #1 = icon (optional)
+  O{}     % #2 = title (optional)
+  O{gray} % #3 = color (optional, default=gray)
+  +b      % #4 = content (obligatory)
+}{%
+  \\colorlet{mytitlecol}{\\gettitlecolor{#3}}
+  \\begin{tcolorbox}[enhanced,breakable,boxsep=6pt,left=3pt,%
+    right=2pt,top=6pt, bottom=6pt,arc=2mm,boxrule=1.4pt,%
+    colback={#3!7},colframe=mytitlecol,colbacktitle=mytitlecol,%
+    coltitle=white,drop shadow={opacity=0.2},%
+    fonttitle=\\bfseries\\large,enhanced jigsaw,%
+    title={%
+      \\ifblank{#1}{\\vphantom{\\emoji{1f4cc}}}{#1\\,\\,}%
+      \\ifblank{#2}{}{\\strut #2}%
+      }
+  ] #4
+  \\end{tcolorbox}
+}{}
 % SEPARACIÓ ABANS I DESPRÉS DE LES EQUACIONS
 \\newlength{\\myeqskip}
 \\setlength{\\myeqskip}{12pt}

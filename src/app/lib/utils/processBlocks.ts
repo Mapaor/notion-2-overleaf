@@ -1,4 +1,4 @@
-import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF, Video, Audio, LinkPreview, SyncedBlock } from '../notion/types';
+import { Block, RichText, ImageBlock, Table, TableRow, Chunk, ColumnList, Column, Bookmark, Embed, PDF, Video, Audio, LinkPreview, SyncedBlock, Callout } from '../notion/types';
 import type { PageObjectResponse } from '@notionhq/client/build/src/api-endpoints';
 import fetchData from './fetchData';
 import getPage from './getPage';
@@ -160,7 +160,8 @@ const processables = [
     'child_database',
     'link_preview',
     'breadcrumb',
-    'synced_block'
+    'synced_block',
+    'callout'
 ];
 
 function processParagraph(block: Block): string {
@@ -649,6 +650,101 @@ async function prefetchPageMentions(blocks: Block[], notionToken: string): Promi
     await Promise.all(prefetchPromises);
 }
 
+// Normal callouts (no children, only rich text)
+function processNormalCallout(block: Callout): string {
+    const content = processChunks(block.callout.rich_text || []);
+    const hasIcon = block.callout.icon !== null;
+    const iconIsEmoji = hasIcon && block.callout.icon!.type === 'emoji';
+    const color = block.callout.color || 'gray_background';
+    
+    return getCalloutTex(hasIcon, iconIsEmoji, false, content, '', color, block.callout.icon);
+}
+
+// Now we'll handle callouts with children
+async function processCallout(
+    block: Callout,
+    notionToken: string,
+    pageId: string,
+    level: number,
+    setError?: (error: string) => void
+): Promise<string> {
+    const hasIcon = block.callout.icon !== null;
+    const iconIsEmoji = hasIcon && block.callout.icon!.type === 'emoji';
+    const color = block.callout.color || 'gray_background';
+    let childrenTeX = '';
+    let calloutWithTitle = false;
+    let title = '';
+    
+    try {
+        const children = await fetchData(block.id, notionToken, setError);
+        if (children && children.length > 0) {
+            const childResult = await processBlocks(
+                children as Block[],
+                notionToken,
+                pageId,
+                level + 1,
+                block.id,
+                setError
+            );
+            
+            const allChildrenTex = childResult.texBlocks.map(b => b.tex);
+            
+            // Check if first child is a heading
+            if (allChildrenTex.length > 0) {
+                const firstChildTex = allChildrenTex[0].trim();
+                const headingMatch = firstChildTex.match(/^\\(sub)*section\*?\{([^}]*)\}/);
+                
+                if (headingMatch) {
+                    calloutWithTitle = true;
+                    title = headingMatch[2]; // Extract title content
+                    // Use all children except the first one (the heading)
+                    childrenTeX = allChildrenTex.slice(1).join('\n');
+                } else {
+                    // No heading, use all children
+                    childrenTeX = allChildrenTex.join('\n');
+                }
+            }
+        }
+    } catch {
+        // Ignore children errors for now
+    }
+    
+    return getCalloutTex(hasIcon, iconIsEmoji, calloutWithTitle, childrenTeX, title, color, block.callout.icon);
+}
+
+// Helper for both normal callouts and callouts with children (for tcolorbox is the same, but we handle it different to avoid doing api calls for normal callouts)
+function getCalloutTex(
+    hasIcon: boolean, 
+    iconIsEmoji: boolean, 
+    hasTitle: boolean, 
+    content: string, 
+    title: string = '', 
+    color: string = 'gray_background',
+    icon: Callout['callout']['icon'] = null
+): string {
+    // Get the icon string
+    let iconStr = '';
+    if (hasIcon && icon) {
+        if (iconIsEmoji && icon.type === 'emoji') {
+            // Convert emoji to LaTeX emoji command - need to handle Unicode
+            const emojiCode = icon.emoji.codePointAt(0)?.toString(16) || '1f4a1';
+            iconStr = `\\emoji{${emojiCode}}`;
+        } else {
+            // Use default icon for external icons
+            iconStr = '\\faFileO';
+        }
+    }
+    
+    // Clean color name (remove _background suffix if present)
+    const cleanColor = color.replace('_background', '');
+    
+    if (hasTitle) {
+        return `\\begin{callout}[${iconStr}][${title}][${cleanColor}]\n${content}\n\\end{callout}`;
+    } else {
+        return `\\begin{callout}[${iconStr}][][${cleanColor}]\n${content}\n\\end{callout}`;
+    }
+}
+
 // Main function
 
 export async function processBlocks(
@@ -771,6 +867,13 @@ export async function processBlocks(
                     syncedBlockResult = await processSyncedBlock(block as SyncedBlock, notionToken, pageId, level, setError)
                     tex = syncedBlockResult.tex;
                     break;
+                case 'callout':
+                    if (block.has_children === true) {
+                        tex = await processCallout(block as Callout, notionToken, pageId, level, setError);
+                    } else {
+                        tex = processNormalCallout(block as Callout);
+                    }
+                    break;
             }
 
             if (tex) {
@@ -795,6 +898,10 @@ export async function processBlocks(
                     if (syncedBlockResult.msgErrorOutput) {
                         msgErrorOutput = (msgErrorOutput ? msgErrorOutput + '\n' : '') + syncedBlockResult.msgErrorOutput;
                     }
+                } else if (block.type === 'callout') {
+                    // For callouts, handle specially - they may process children internally
+                    texBlocks.push({ id: block.id, tex });
+                    numBlocsProcessats++;
                 } else {
                     // For non-list items, push and increment counter
                     texBlocks.push({ id: block.id, tex });
@@ -804,7 +911,7 @@ export async function processBlocks(
 
             // For idented paragraphs or toggle headings we also process the children but with no hierarchy
             // Skip children processing for column_list and synced_block since they're already handled in their respective processors
-            if (block.has_children && !isListItem && block.type !== 'toggle' && block.type !== 'table' && block.type !== 'column_list' && block.type !== 'synced_block' && block.type !== 'child_page') {
+            if (block.has_children && !isListItem && block.type !== 'toggle' && block.type !== 'table' && block.type !== 'column_list' && block.type !== 'synced_block' && block.type !== 'child_page' && block.type !== 'callout') {
                 try {
                     const children = await fetchData(block.id, notionToken, setError);
                     if (children && children.length > 0) {

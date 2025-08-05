@@ -1,3 +1,40 @@
+// Callout block type (normal or with children)
+export type Callout =
+  | (Block & {
+      type: 'callout';
+      callout: {
+        rich_text: RichText[];
+        icon: {
+          type: 'emoji';
+          emoji: string;
+        } | {
+          type: 'external';
+          external: {
+            url: string;
+          };
+        } | null;
+        color: string;
+      };
+      has_children?: false;
+    })
+  | (Block & {
+      type: 'callout';
+      callout: {
+        rich_text: RichText[];
+        icon: {
+          type: 'emoji';
+          emoji: string;
+        } | {
+          type: 'external';
+          external: {
+            url: string;
+          };
+        } | null;
+        color: string;
+      };
+      has_children: true;
+    });
+
 // PDF block type (discriminated union like Mention)
 export type PDF =
   | (Block & {
