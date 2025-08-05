@@ -389,7 +389,7 @@ function processFile(block: Block, pageId: string): string {
     const icon = isPdf ? '\\faFilePdfO' : '\\faFile';
     const url = `https://notion.so/${pageId}#${blockId}`
     const displayUrl = `${icon} \\quad ${name}`
-    return `\\href{${url}}{${displayUrl}}} \\par`;
+    return `\\href{${url}}{${displayUrl}} \\par`;
 }
 
 function processQuote(block: Block): string {
